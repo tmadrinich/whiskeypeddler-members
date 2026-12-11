@@ -465,7 +465,8 @@ function gcalUrl(g) {
   else { const d = parseYmd(g.gig_date), n = parseYmd(g.gig_date); n.setDate(n.getDate() + 1); dates = `${f(d).slice(0, 8)}/${f(n).slice(0, 8)}`; }
   const details = [g.set_times && `Set times: ${g.set_times}`, (g.contact_name || g.contact_phone) && `Contact: ${[g.contact_name, g.contact_phone].filter(Boolean).join(' · ')}`,
     g.production && `Production: ${g.production}`, `Gig sheet: ${location.origin}/#/gig/${g.id}`].filter(Boolean).join('\n');
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: `Whiskey Peddler @ ${g.venue}`, dates, ctz: 'America/Chicago', location: g.address || g.city || '', details });
+  // authuser opens it in the band's booking Google account, even when a personal account is signed in too.
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: g.venue, dates, ctz: 'America/Chicago', location: g.address || g.city || '', details, authuser: 'booking@whiskeypeddlerband.com' });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 function quickLink(g, key) {
