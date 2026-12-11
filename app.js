@@ -446,7 +446,7 @@ function depositRow(g, c, t, who) {
 }
 
 // Quick links next to checklist steps: a pre-filled Google Calendar event, and the band's Facebook events page.
-const FB_EVENTS_URL = 'https://www.facebook.com/whiskeypeddlerband/events';
+const FB_EVENTS_URL = 'https://www.facebook.com/events?source=46&action_history=null';
 function gigTimes(g) {
   const m = (g.set_times || '').match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
   if (!m) return null;
