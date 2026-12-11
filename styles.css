@@ -263,6 +263,36 @@ label.upload-btn { display: inline-block; margin: 0; cursor: pointer; color: var
 .toggle { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid var(--gunmetal); padding: 6px 10px; }
 .sheet .gigbox { border: 1px solid var(--orange); padding: 10px 12px; margin: 10px 0; }
 
+/* Song vote */
+.vote-bar { position: sticky; top: var(--topbar-h, 63px); z-index: 5; background: var(--black); border-bottom: 1px solid var(--gunmetal); margin: 0 -16px 14px; padding: 10px 16px; }
+.vote-left { display: flex; gap: 20px; font-size: 12px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ash); }
+.vote-left b { font-family: var(--display); font-weight: 900; font-size: 24px; color: var(--cream); margin-right: 4px; vertical-align: -0.12em; }
+.vote-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0 0; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ash); cursor: pointer; }
+.vote-check input { width: 20px; height: 20px; accent-color: var(--orange); }
+.vote-subhead { margin: 18px 0 4px; font-size: 12px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream); }
+.vote-list { list-style: none; }
+.vote-song { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 2px; border-bottom: 1px solid #1d1d1d; text-align: left; }
+.vote-song:disabled { opacity: 0.6; cursor: default; }
+.vote-mark { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--gunmetal); font-weight: 700; }
+.vote-song:hover .vote-mark { border-color: var(--cream); }
+.vote-song.is-voted .vote-mark { background: var(--orange); border-color: var(--orange); color: var(--black); }
+.vote-text { flex: 1; min-width: 0; }
+.song-title { display: block; font-weight: 500; }
+.song-artist { display: block; font-size: 13px; color: var(--ash); }
+.song-tag { flex: 0 0 auto; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; background: var(--orange); color: var(--black); }
+#vote-add { margin-top: 28px; }
+.vote-results { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.result-list { list-style: none; margin-top: 8px; }
+.result-row { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid #1d1d1d; color: var(--ash); }
+.result-row.makes-cut { color: var(--white); }
+.result-count { flex: 0 0 28px; text-align: right; font-family: var(--display); font-weight: 900; font-size: 20px; }
+.result-row.makes-cut .result-count { color: var(--cream); }
+.result-mine { color: var(--orange); }
+.result-cutline { margin: 10px 0 2px; padding: 5px 8px; background: var(--orange); color: var(--black); font-size: 11px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
+.result-empty { color: var(--ash); padding: 6px 0; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; max-width: calc(100% - 32px); padding: 12px 18px; background: var(--orange); color: var(--black); font-weight: 500; }
+body.is-voter .band-only { display: none !important; }
+
 @media (max-width: 520px) {
   .topbar { gap: 6px; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
@@ -273,5 +303,6 @@ label.upload-btn { display: inline-block; margin: 0; cursor: pointer; color: var
   .display { font-size: 28px; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat:first-child { grid-column: 1 / -1; }
-  .tab { padding: 8px 6px; }
+  .tab { padding: 8px 2px; letter-spacing: 0.04em; font-size: 11px; white-space: nowrap; }
+  .vote-results { grid-template-columns: 1fr; }
 }

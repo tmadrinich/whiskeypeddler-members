@@ -13,16 +13,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1796970743">
+  <link rel="stylesheet" href="styles.css?v=1796999464">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
     <div class="brand">WHISKEY <span>PEDDLER</span><small>MEMBERS</small></div>
     <nav class="tabs">
-      <button class="tab active" data-view="calendar">Calendar</button>
-      <button class="tab" data-view="gigs">Gigs</button>
-      <button class="tab" data-view="money">Payments</button>
-      <button class="tab" data-view="fund">Band Fund</button>
+      <button class="tab band-only active" data-view="calendar">Calendar</button>
+      <button class="tab band-only" data-view="gigs">Gigs</button>
+      <button class="tab band-only" data-view="money">Payments</button>
+      <button class="tab band-only" data-view="fund">Band Fund</button>
+      <button class="tab" data-view="songs">Songs</button>
     </nav>
     <button class="link-btn" id="account-link">Account</button>
     <button class="link-btn" id="signout">Sign out</button>
@@ -135,6 +136,64 @@
       </div>
     </section>
 
+    <!-- Song vote -->
+    <section id="view-songs" hidden>
+      <div class="view-head"><h2 class="display">Song <span>Vote</span></h2></div>
+      <p class="muted small" style="margin-bottom:12px">Pick the songs for next year's set. <b id="vote-budget-text">30</b> votes per genre. Tap a song to vote, tap again to take it back. Songs with <b id="vote-cutoff-text">4</b>+ votes make the cut.</p>
+      <p class="muted small" id="vote-status" role="status" aria-live="polite">Loading songs…</p>
+
+      <div id="vote-main" hidden>
+        <div class="vote-bar">
+          <div class="vote-left"><span><b id="left-rock">30</b> Rock left</span><span><b id="left-country">30</b> Country left</span></div>
+        </div>
+        <div class="seg">
+          <button class="seg-btn active" data-vtab="rock">Rock</button>
+          <button class="seg-btn" data-vtab="country">Country</button>
+          <button class="seg-btn" data-vtab="results">Results</button>
+        </div>
+
+        <div id="vote-pane">
+          <input type="search" id="vote-search" placeholder="Search songs or artists" aria-label="Search songs or artists" autocomplete="off">
+          <label class="vote-check"><input type="checkbox" id="vote-mine"> Show only my votes</label>
+          <div id="vote-new-wrap" hidden>
+            <h3 class="vote-subhead">Just added</h3>
+            <ul class="vote-list" id="vote-new"></ul>
+          </div>
+          <h3 class="vote-subhead" id="vote-all-head">All songs</h3>
+          <ul class="vote-list" id="vote-list"></ul>
+          <div class="empty" id="vote-empty" hidden>No songs match.</div>
+
+          <form class="card form" id="vote-add" novalidate>
+            <h3 class="display sm">Add a song</h3>
+            <label for="add-title">Song</label>
+            <input id="add-title" name="title" maxlength="120" required autocomplete="off">
+            <label for="add-artist">Artist (optional)</label>
+            <input id="add-artist" name="artist" maxlength="120" autocomplete="off">
+            <label for="add-genre">Genre</label>
+            <select id="add-genre" name="genre"><option value="rock">Rock</option><option value="country">Country</option></select>
+            <label for="add-note">Note (optional, e.g. "rock it up")</label>
+            <input id="add-note" name="note" maxlength="200" autocomplete="off">
+            <label class="vote-check"><input type="checkbox" id="add-vote" checked> Use one of my votes on it</label>
+            <button class="btn" type="submit">Add song</button>
+            <p class="muted small" id="add-msg" role="status" aria-live="polite" style="margin-top:10px"></p>
+          </form>
+        </div>
+
+        <div id="results-pane" hidden>
+          <div class="card admin-only" id="vote-admin" style="margin-bottom:14px">
+            <div class="section-head" style="margin:0">
+              <span id="vote-open-text"></span>
+              <button class="btn sm" type="button" id="vote-open-btn"></button>
+            </div>
+          </div>
+          <div class="vote-results">
+            <div><h3 class="display sm">Rock</h3><ol class="result-list" id="results-rock"></ol></div>
+            <div><h3 class="display sm">Country</h3><ol class="result-list" id="results-country"></ol></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="view-account" hidden>
       <h2 class="display" style="margin:8px 0 4px">Account</h2>
@@ -195,7 +254,8 @@
     <h3 class="display sm" id="sheet-title"></h3>
     <div id="sheet-body"></div>
   </div>
+  <div class="toast" id="vote-toast" role="alert" hidden></div>
 
-  <script type="module" src="app.js?v=1796970743"></script>
+  <script type="module" src="app.js?v=1796999464"></script>
 </body>
 </html>

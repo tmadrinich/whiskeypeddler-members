@@ -37,15 +37,26 @@ const state = {
   editing: null,
 };
 
+// Song vote state (see Song vote section)
+const vote = {
+  loaded: false, songs: [], votes: [], tab: 'rock', busy: new Set(), timer: null,
+  settings: { votes_per_genre: 30, cutoff: 4, voting_open: true },
+};
+
 /* ---------- Views ---------- */
-const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form', 'view-account', 'view-money'];
+const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form', 'view-account', 'view-money', 'view-songs'];
 function show(id) {
   VIEWS.forEach((v) => { $(v).hidden = v !== id; });
   $('topbar').hidden = ['loading', 'login'].includes(id);
-  const tab = id === 'view-calendar' ? 'calendar' : id === 'view-money' ? (state.moneyView === 'fund' ? 'fund' : 'money') : (id.startsWith('view-gig') ? 'gigs' : null);
+  const tab = id === 'view-songs' ? 'songs' : id === 'view-calendar' ? 'calendar' : id === 'view-money' ? (state.moneyView === 'fund' ? 'fund' : 'money') : (id.startsWith('view-gig') ? 'gigs' : null);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === tab));
   window.scrollTo(0, 0);
+  document.documentElement.style.setProperty('--topbar-h', $('topbar').offsetHeight + 'px');
+  if (id !== 'view-songs') stopVoteRefresh();
 }
+// A link to a page here (e.g. #/songs) survives the sign-in round trip.
+const NEXT_KEY = 'wpb-next';
+try { if (/^#\/[a-z]/.test(location.hash)) localStorage.setItem(NEXT_KEY, location.hash); } catch (e) {}
 
 /* ---------- Auth ---------- */
 $('login-form').addEventListener('submit', async (e) => {
@@ -142,8 +153,8 @@ async function boot(session) {
     $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc(err.message)}</p>`;
     return;
   }
-  state.members = m.data;
   state.me = m.data.find((x) => x.email === email);
+  state.members = m.data.filter((x) => x.role !== 'voter'); // song-vote-only logins stay out of band features
   if (!state.me) {
     await sb.auth.signOut();
     show('login');
@@ -155,6 +166,12 @@ async function boot(session) {
   state.tasks = t.data;
   state.fund = f.data;
   document.body.classList.toggle('is-admin', state.me.role === 'admin');
+  document.body.classList.toggle('is-voter', state.me.role === 'voter');
+  try {
+    const next = localStorage.getItem(NEXT_KEY);
+    localStorage.removeItem(NEXT_KEY);
+    if (next && next !== location.hash) { history.replaceState(null, '', next); }
+  } catch (e) {}
   document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = state.me.role !== 'admin'; });
   route();
 }
@@ -176,9 +193,10 @@ sb.auth.onAuthStateChange((event, session) => {
 /* ---------- Routing ---------- */
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
+  if (h === 'account') { renderAccount(); return; }
+  if (h === 'songs' || state.me.role === 'voter') { renderSongs(); return; }
   if (h.startsWith('gig/')) { renderGig(h.slice(4)); return; }
   if (h === 'gigs') { renderGigs(); return; }
-  if (h === 'account') { renderAccount(); return; }
   if (h === 'payments' || h === 'money') { state.moneyView = 'payments'; renderMoney(); return; }
   if (h === 'fund') { state.moneyView = 'fund'; renderMoney(); return; }
   if (h === 'new-gig' && state.me.role === 'admin') { openGigForm(null); return; }
@@ -186,7 +204,7 @@ function route() {
 }
 window.addEventListener('hashchange', () => { if (state.me) route(); });
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-  location.hash = { gigs: '#/gigs', money: '#/payments', fund: '#/fund' }[t.dataset.view] || '#/';
+  location.hash = { gigs: '#/gigs', money: '#/payments', fund: '#/fund', songs: '#/songs' }[t.dataset.view] || '#/';
 }));
 
 /* ---------- Holidays & birthdays ---------- */
@@ -397,9 +415,9 @@ function renderGigs() {
     </a>`;
   }).join('') : `<div class="empty">${state.status !== 'all' ? `No ${state.status} gigs here.` : state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
 }
-document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('.seg-btn[data-when]').forEach((b) => b.addEventListener('click', () => {
   state.when = b.dataset.when;
-  document.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.seg-btn[data-when]').forEach((x) => x.classList.toggle('active', x === b));
   renderGigs();
 }));
 document.querySelectorAll('.pill-btn').forEach((b) => b.addEventListener('click', () => {
@@ -774,4 +792,190 @@ $('fund-list').addEventListener('click', async (e) => {
   const { error } = await sb.from('fund_entries').delete().eq('id', b.dataset.del);
   if (!error) state.fund = state.fund.filter((x) => x.id !== b.dataset.del);
   renderFund();
+});
+
+/* ---------- Song vote ----------
+   Everyone on the members list votes, including "voter" logins who only see this tab.
+   The server stamps who voted and who added a song from the login, enforces the
+   per-genre budget and the open/closed switch (vote_settings). */
+const VOTE_REFRESH_MS = 20000;
+
+async function loadVotes() {
+  const [s, v, st] = await Promise.all([
+    sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at'),
+    sb.from('votes').select('song_id, voter_email').limit(5000),
+    sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open').eq('id', 1).maybeSingle(),
+  ]);
+  const err = s.error || v.error || st.error;
+  if (err) throw err;
+  vote.songs = s.data;
+  vote.votes = v.data;
+  if (st.data) vote.settings = st.data;
+  vote.loaded = true;
+}
+
+const vSortKey = (s) => s.title.toLowerCase().replace(/^[^a-z0-9]+/, '').replace(/^the /, '');
+const vByTitle = (a, b) => vSortKey(a).localeCompare(vSortKey(b));
+const vNorm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+const vCount = (id) => vote.votes.filter((v) => v.song_id === id).length;
+const iVoted = (id) => vote.votes.some((v) => v.song_id === id && v.voter_email === state.me.email);
+const vGenre = (id) => (vote.songs.find((s) => s.id === id) || {}).genre;
+const votesLeft = (g) => vote.settings.votes_per_genre -
+  vote.votes.filter((v) => v.voter_email === state.me.email && vGenre(v.song_id) === g).length;
+
+function stopVoteRefresh() { clearInterval(vote.timer); vote.timer = null; }
+
+async function renderSongs() {
+  show('view-songs');
+  if (!vote.loaded) {
+    $('vote-status').hidden = false;
+    $('vote-status').textContent = 'Loading songs…';
+    try { await loadVotes(); }
+    catch (err) { console.error(err); $('vote-status').textContent = "Couldn't load the song list. Refresh to try again."; return; }
+  }
+  $('vote-status').hidden = true;
+  $('vote-main').hidden = false;
+  drawVote();
+  stopVoteRefresh();
+  vote.timer = setInterval(refreshVotes, VOTE_REFRESH_MS);
+}
+
+async function refreshVotes() {
+  if (document.hidden || vote.busy.size || $('view-songs').hidden) return;
+  try { await loadVotes(); drawVote(); } catch (e) { /* keep what we have */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.me && !$('view-songs').hidden) refreshVotes(); });
+
+function drawVote() {
+  $('vote-budget-text').textContent = vote.settings.votes_per_genre;
+  $('vote-cutoff-text').textContent = vote.settings.cutoff;
+  $('left-rock').textContent = votesLeft('rock');
+  $('left-country').textContent = votesLeft('country');
+  document.querySelectorAll('[data-vtab]').forEach((b) => b.classList.toggle('active', b.dataset.vtab === vote.tab));
+  const results = vote.tab === 'results';
+  $('vote-pane').hidden = results;
+  $('results-pane').hidden = !results;
+  results ? drawResults() : drawSongList();
+}
+
+function songRow(s) {
+  const voted = iVoted(s.id);
+  const sub = [s.artist, s.note ? '“' + s.note + '”' : null].filter(Boolean).join(' · ');
+  return `<li><button type="button" class="vote-song${voted ? ' is-voted' : ''}" data-song="${s.id}" aria-pressed="${voted}"
+    ${vote.busy.has(s.id) || !vote.settings.voting_open ? 'disabled' : ''}>
+    <span class="vote-mark" aria-hidden="true">${voted ? '✓' : ''}</span>
+    <span class="vote-text"><span class="song-title">${esc(s.title)}</span>${sub ? `<span class="song-artist">${esc(sub)}</span>` : ''}</span>
+    ${s.added_by ? '<span class="song-tag">New</span>' : ''}
+  </button></li>`;
+}
+
+function drawSongList() {
+  const q = vNorm($('vote-search').value);
+  const mine = $('vote-mine').checked;
+  const list = vote.songs.filter((s) => s.genre === vote.tab &&
+    (!q || vNorm(s.title).includes(q) || vNorm(s.artist).includes(q)) && (!mine || iVoted(s.id)));
+  const fresh = list.filter((s) => s.added_by).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const rest = list.filter((s) => !s.added_by).sort(vByTitle);
+  $('vote-new-wrap').hidden = !fresh.length;
+  $('vote-new').innerHTML = fresh.map(songRow).join('');
+  $('vote-all-head').hidden = !rest.length;
+  $('vote-list').innerHTML = rest.map(songRow).join('');
+  $('vote-empty').hidden = list.length > 0;
+  $('add-genre').value = vote.tab;
+}
+
+function drawResults() {
+  const open = vote.settings.voting_open;
+  $('vote-open-text').textContent = open ? 'Voting is open.' : 'Voting is closed.';
+  $('vote-open-btn').textContent = open ? 'Close voting' : 'Reopen voting';
+  $('vote-admin').hidden = state.me.role !== 'admin';
+  ['rock', 'country'].forEach((g) => {
+    const ranked = vote.songs.filter((s) => s.genre === g).map((s) => ({ s, n: vCount(s.id) }))
+      .filter((r) => r.n > 0).sort((a, b) => b.n - a.n || vByTitle(a.s, b.s));
+    let html = '';
+    let lineDone = false;
+    ranked.forEach((r) => {
+      if (!lineDone && r.n < vote.settings.cutoff) {
+        lineDone = true;
+        html += `<li class="result-cutline">Cut line: ${vote.settings.cutoff}+ votes</li>`;
+      }
+      html += `<li class="result-row${r.n >= vote.settings.cutoff ? ' makes-cut' : ''}"><span class="result-count">${r.n}</span>
+        <span>${esc(r.s.title)}${iVoted(r.s.id) ? '<span class="result-mine"> ✓</span>' : ''}</span></li>`;
+    });
+    $('results-' + g).innerHTML = html || '<li class="result-empty">No votes yet.</li>';
+  });
+}
+
+async function toggleVote(id) {
+  const s = vote.songs.find((x) => x.id === id);
+  if (!s || vote.busy.has(id)) return;
+  const voted = iVoted(id);
+  if (!voted && votesLeft(s.genre) <= 0) { voteToast(`Out of ${s.genre} votes. Take one back first.`); return; }
+  vote.busy.add(id);
+  const me = state.me.email;
+  if (voted) vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter_email === me));
+  else vote.votes.push({ song_id: id, voter_email: me });
+  drawVote();
+  const { error } = voted
+    ? await sb.from('votes').delete().eq('song_id', id).eq('voter_email', me)
+    : await sb.from('votes').insert({ song_id: id });
+  if (error) {
+    if (voted) vote.votes.push({ song_id: id, voter_email: me });
+    else vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter_email === me));
+    voteToast(error.message);
+  }
+  vote.busy.delete(id);
+  drawVote();
+}
+
+let toastTimer;
+function voteToast(text) {
+  $('vote-toast').textContent = text;
+  $('vote-toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('vote-toast').hidden = true; }, 4000);
+}
+
+['vote-new', 'vote-list'].forEach((id) => $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-song]');
+  if (b) toggleVote(b.dataset.song);
+}));
+document.querySelectorAll('[data-vtab]').forEach((b) => b.addEventListener('click', () => { vote.tab = b.dataset.vtab; drawVote(); }));
+$('vote-search').addEventListener('input', drawSongList);
+$('vote-mine').addEventListener('change', drawSongList);
+
+$('vote-open-btn').addEventListener('click', async () => {
+  const next = !vote.settings.voting_open;
+  const { error } = await sb.from('vote_settings').update({ voting_open: next }).eq('id', 1);
+  if (error) { voteToast(error.message); return; }
+  vote.settings.voting_open = next;
+  drawVote();
+});
+
+$('vote-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('add-msg');
+  const title = $('add-title').value.trim();
+  const artist = $('add-artist').value.trim();
+  const genre = $('add-genre').value;
+  const note = $('add-note').value.trim();
+  const alsoVote = $('add-vote').checked;
+  if (!title) { msg.textContent = 'Song name is required.'; $('add-title').focus(); return; }
+  const dupe = vote.songs.find((s) => s.genre === genre && vNorm(s.title) === vNorm(title));
+  if (dupe) { msg.textContent = `"${dupe.title}" is already on the list.`; return; }
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  msg.textContent = 'Adding…';
+  const { data, error } = await sb.from('vote_songs')
+    .insert({ title, artist: artist || null, genre, note: note || null })
+    .select('id, title, artist, genre, note, added_by, created_at').single();
+  btn.disabled = false;
+  if (error) { msg.textContent = /duplicate/i.test(error.message) ? 'That song is already on the list.' : error.message; return; }
+  vote.songs.push(data);
+  e.target.reset();
+  $('add-vote').checked = true;
+  msg.textContent = `Added "${data.title}".`;
+  vote.tab = data.genre;
+  if (alsoVote && votesLeft(data.genre) > 0) await toggleVote(data.id);
+  else drawVote();
 });
