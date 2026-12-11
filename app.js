@@ -536,11 +536,12 @@ function payInfo(g) {
   const paid = taskDone(g.id, 'paid');
   const depositAmt = gross != null ? Math.round(gross * DEPOSIT_PCT * 100) / 100 : null;
   const depositIn = dep && dep.value === 'received' ? depositAmt : 0;
-  const noPay = (paid && paid.value === 'na') || gross === null;
+  const noPay = !!(paid && paid.value === 'na');       // e.g. showcase we paid to play
+  const unknown = gross === null && !noPay;            // pay not entered yet (tentative)
   const balance = gross != null && !paid ? gross - (depositIn || 0) : 0;
-  const depositDue = !dep && !noPay;
-  const balanceDue = !paid && !noPay;
-  return { gross, dep, paid, depositAmt, depositIn, balance, depositDue, balanceDue, noPay, settled: !balanceDue && !depositDue };
+  const depositDue = !dep && !noPay && !unknown;
+  const balanceDue = !paid && !noPay && !unknown;
+  return { gross, dep, paid, depositAmt, depositIn, balance, depositDue, balanceDue, noPay, unknown, settled: noPay || !!paid };
 }
 
 function renderMoney() {
@@ -576,8 +577,8 @@ function renderPayments() {
   const list = groups[state.payFilter];
   $('pay-list').innerHTML = list.length ? list.map(([g, p]) => {
     const d = parseYmd(g.gig_date);
-    const depTag = p.dep ? `<span class="tag ok">${VALUE_LABEL[p.dep.value || 'received']}</span>` : p.noPay ? '<span class="tag">—</span>' : '<span class="tag due">Due</span>';
-    const paidTag = p.paid ? `<span class="tag ok">${p.paid.value === 'na' ? 'No pay' : 'Paid'}</span>` : p.noPay ? '<span class="tag">No pay set</span>' : '<span class="tag due">Due</span>';
+    const depTag = p.dep ? `<span class="tag ok">${VALUE_LABEL[p.dep.value || 'received']}</span>` : p.unknown ? '<span class="tag">Pay not set</span>' : '<span class="tag due">Due</span>';
+    const paidTag = p.paid ? `<span class="tag ok">${p.paid.value === 'na' ? 'No pay' : 'Paid'}</span>` : p.unknown ? '<span class="tag">Pay not set</span>' : '<span class="tag due">Due</span>';
     return `<div class="pay-row card">
       <div class="pay-head">
         <a href="#/gig/${g.id}" class="pay-title"><span class="mo">${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}</span><span class="venue">${esc(g.venue)}</span></a>
