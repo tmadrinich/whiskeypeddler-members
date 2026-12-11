@@ -453,7 +453,7 @@ function renderGigs() {
   const base = state.when === 'upcoming'
     ? state.gigs.filter((g) => g.gig_date >= today)
     : state.gigs.filter((g) => g.gig_date < today).reverse();
-  const tracked = base.filter((g) => g.act !== 'mm'); // Matt Mueller shows are info only
+  const tracked = base.filter((g) => g.act !== 'mm' && !g.archived); // Matt Mueller shows and archived gigs are info only
   const counts = { all: base.length, pending: tracked.filter((g) => !progress(g).complete).length };
   counts.complete = tracked.length - counts.pending;
   document.querySelectorAll('.pill-btn[data-status]').forEach((b) => {
@@ -468,7 +468,7 @@ function renderGigs() {
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
-      ${g.act === 'mm' ? '' : (() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
+      ${g.act === 'mm' ? '' : g.archived ? '<span class="tag">Archived</span>' : (() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
   }).join('') : `<div class="empty">${state.status !== 'all' ? `No ${state.status} gigs here.` : state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
@@ -516,7 +516,8 @@ function renderGig(id) {
   show('view-gig');
   const c = conflictsFor(g);
   const isMM = g.act === 'mm';
-  const p = g.gross_pay != null && !isMM ? paySplit(g.gross_pay) : null;
+  const noTrack = isMM || !!g.archived; // no checklists, files or pay split
+  const p = g.gross_pay != null && !noTrack ? paySplit(g.gross_pay) : null;
   const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
   const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
   $('gig-detail').innerHTML = `
@@ -531,8 +532,9 @@ function renderGig(id) {
       ${fact('Production', esc(g.production))}
       ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
     </div>
-    ${isMM ? '' : checklistSection(g, 'pre', 'Pre-gig checklist')}
-    ${isMM ? '' : fileCard('contract')}
+    ${g.archived ? '<p class="muted small" style="margin:0 0 14px">Archived from the booking sheets.</p>' : ''}
+    ${noTrack ? '' : checklistSection(g, 'pre', 'Pre-gig checklist')}
+    ${noTrack ? '' : fileCard('contract')}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -540,13 +542,13 @@ function renderGig(id) {
       <tr><td>Each member (×${PLAYERS})</td><td>${money(p.share)}</td></tr>
       <tr class="total"><td>Band fund</td><td>${money(p.fund)}</td></tr>
     </table></div>` : ''}
-    ${isMM && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
-    ${isMM ? '' : checklistSection(g, 'post', 'Post-gig')}
-    ${isMM ? '' : fileCard('check')}
+    ${noTrack && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
+    ${noTrack ? '' : checklistSection(g, 'post', 'Post-gig')}
+    ${noTrack ? '' : fileCard('check')}
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
-  if (!isMM) {
+  if (!noTrack) {
     Object.keys(FILE_KINDS).forEach((k) => loadFiles(g.id, k));
   }
 }
@@ -823,7 +825,8 @@ $('gig-detail').addEventListener('click', async (e) => {
 /* ---------- Payments & band fund ---------- */
 const VALUE_LABEL = { received: 'Received', waived: 'Waived', na: 'Not needed' };
 const DEPOSIT_PCT = 0.2;
-const moneyGigs = () => state.gigs.filter((g) => g.act !== 'mm');
+// Archived gigs (imported history) are records only: no checklists, payments or band-fund share.
+const moneyGigs = () => state.gigs.filter((g) => g.act !== 'mm' && !g.archived);
 function payInfo(g) {
   const gross = g.gross_pay != null ? Number(g.gross_pay) : null;
   const dep = taskDone(g.id, 'deposit');
