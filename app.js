@@ -401,20 +401,28 @@ const notDueYet = (g, c) => !!c.seasonal && ymd(new Date()) < fbStart(g) && !tas
 // Upcoming gigs are judged on the pre-gig list; past gigs on everything.
 function progress(g) {
   const items = CHECKLIST.filter((c) => !c.optional && !notDueYet(g, c) && (isPast(g) || c.phase === 'pre'));
-  const done = items.filter((c) => taskDone(g.id, c.key)).length;
-  return { done, total: items.length, complete: done === items.length, label: isPast(g) ? 'Pre + post' : 'Pre-gig' };
+  const extras = g.extra_tasks || [];
+  const done = items.filter((c) => taskDone(g.id, c.key)).length + extras.filter((x) => x.done).length;
+  const total = items.length + extras.length;
+  return { done, total, complete: done === total, label: isPast(g) ? 'Pre + post' : 'Pre-gig' };
 }
 function checklistSection(g, phase, title) {
   const items = CHECKLIST.filter((c) => c.phase === phase);
   const req = items.filter((c) => !c.optional && !notDueYet(g, c));
-  const done = req.filter((c) => taskDone(g.id, c.key)).length;
-  const complete = done === req.length;
-  return `<div class="card checklist"><div class="section-head"><h3 class="display sm">${title}</h3><span class="status-tag ${complete ? 'done' : ''}">${complete ? 'Complete' : `${done}/${req.length}`}</span></div>
+  const extras = phase === 'pre' ? (g.extra_tasks || []) : [];
+  const done = req.filter((c) => taskDone(g.id, c.key)).length + extras.filter((x) => x.done).length;
+  const total = req.length + extras.length;
+  const complete = done === total;
+  const admin = state.me.role === 'admin';
+  return `<div class="card checklist"><div class="section-head"><h3 class="display sm">${title}</h3><span class="status-tag ${complete ? 'done' : ''}">${complete ? 'Complete' : `${done}/${total}`}</span></div>
     ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
     ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
       if (c.key === 'deposit') return depositRow(g, c, t, who);
       if (notDueYet(g, c)) return `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts ${new Date(fbStart(g) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></span></button>`;
       return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
+    ${extras.map((x) => { const who = x.by && memberByEmail(x.by);
+      return `<div class="extra-wrap"><button class="check-row ${x.done ? 'checked' : ''}" data-extra="${esc(x.id)}" data-gig="${g.id}" ${admin ? '' : 'disabled'}><span class="box">${x.done ? '✓' : ''}</span><span class="ct"><span>${esc(x.label)}</span>${x.done ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>${admin ? `<button class="mini del" data-extra-rm="${esc(x.id)}" data-gig="${g.id}" aria-label="Remove item">×</button>` : ''}</div>`; }).join('')}
+    ${phase === 'pre' && admin ? `<form class="extra-add" data-gig="${g.id}"><input type="text" maxlength="120" placeholder="Add an item, e.g. Get insurance" aria-label="New checklist item"><button class="mini" type="submit">Add</button></form>` : ''}
   </div>`;
 }
 
@@ -741,7 +749,40 @@ $('delete-gig').addEventListener('click', async () => {
   location.hash = '#/gigs';
 });
 
+// Custom pre-gig items live on the gig row (gigs.extra_tasks: [{id, label, done, by, at}]); admins edit them.
+async function saveExtras(gigId, list) {
+  const { data, error } = await sb.from('gigs').update({ extra_tasks: list }).eq('id', gigId).select().single();
+  if (error) { console.error(error); $('gig-detail').insertAdjacentHTML('afterbegin', `<p class="alert">Couldn't save: ${esc(error.message)}</p>`); return; }
+  state.gigs = state.gigs.map((x) => (x.id === gigId ? data : x));
+  renderGig(gigId);
+}
+$('gig-detail').addEventListener('submit', (e) => {
+  const f = e.target.closest('.extra-add');
+  if (!f) return;
+  e.preventDefault();
+  const label = f.querySelector('input').value.trim();
+  if (!label) return;
+  const g = state.gigs.find((x) => x.id === f.dataset.gig);
+  f.querySelector('button').disabled = true;
+  saveExtras(g.id, [...(g.extra_tasks || []), { id: Date.now().toString(36), label, done: false }]);
+});
 $('gig-detail').addEventListener('click', async (e) => {
+  const ex = e.target.closest('[data-extra]');
+  if (ex) {
+    const g = state.gigs.find((x) => x.id === ex.dataset.gig);
+    ex.disabled = true;
+    saveExtras(g.id, (g.extra_tasks || []).map((x) => (x.id !== ex.dataset.extra ? x
+      : x.done ? { id: x.id, label: x.label, done: false } : { ...x, done: true, by: state.me.email, at: new Date().toISOString() })));
+    return;
+  }
+  const exRm = e.target.closest('[data-extra-rm]');
+  if (exRm) {
+    if (exRm.dataset.confirm !== '1') { exRm.dataset.confirm = '1'; exRm.textContent = 'Remove?'; return; }
+    const g = state.gigs.find((x) => x.id === exRm.dataset.gig);
+    exRm.disabled = true;
+    saveExtras(g.id, (g.extra_tasks || []).filter((x) => x.id !== exRm.dataset.extraRm));
+    return;
+  }
   const dep = e.target.closest('[data-dep]');
   if (dep) {
     const { dep: act, gig } = dep.dataset;
