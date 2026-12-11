@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1796967895">
+  <link rel="stylesheet" href="styles.css?v=1796968176">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -73,6 +73,11 @@
       <div class="seg">
         <button class="seg-btn active" data-when="upcoming">Upcoming</button>
         <button class="seg-btn" data-when="past">Past</button>
+      </div>
+      <div class="pills" id="status-pills">
+        <button class="pill-btn active" data-status="all">All <span></span></button>
+        <button class="pill-btn" data-status="pending">Pending <span></span></button>
+        <button class="pill-btn" data-status="complete">Complete <span></span></button>
       </div>
       <div id="gig-list"></div>
     </section>
@@ -143,6 +148,6 @@
     <div id="sheet-body"></div>
   </div>
 
-  <script type="module" src="app.js?v=1796967895"></script>
+  <script type="module" src="app.js?v=1796968176"></script>
 </body>
 </html>

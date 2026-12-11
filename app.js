@@ -28,6 +28,8 @@ const state = {
   gigs: [],
   month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   when: 'upcoming',
+  status: 'all',
+  tasks: [],         // {gig_id, task, done_by, done_at}
   editing: null,
 };
 
@@ -123,13 +125,14 @@ async function boot(session) {
   if (!session) { show('login'); return; }
   show('loading');
   const email = (session.user.email || '').toLowerCase();
-  const [m, b, g] = await Promise.all([
+  const [m, b, g, t] = await Promise.all([
     sb.from('members').select('*').order('sort'),
     sb.from('blackouts').select('id, member_email, day, note'),
     sb.from('gigs').select('*').order('gig_date'),
+    sb.from('gig_tasks').select('*'),
   ]);
-  if (m.error || b.error || g.error) {
-    $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc((m.error || b.error || g.error).message)}</p>`;
+  if (m.error || b.error || g.error || t.error) {
+    $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc((m.error || b.error || g.error || t.error).message)}</p>`;
     return;
   }
   state.members = m.data;
@@ -142,6 +145,7 @@ async function boot(session) {
   }
   state.blackouts = b.data;
   state.gigs = g.data;
+  state.tasks = t.data;
   document.body.classList.toggle('is-admin', state.me.role === 'admin');
   document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = state.me.role !== 'admin'; });
   route();
@@ -322,6 +326,24 @@ $('sheet-body').addEventListener('click', async (e) => {
 });
 function alertErr(error) { console.error(error); $('sheet-body').insertAdjacentHTML('afterbegin', `<p class="alert">Couldn't save: ${esc(error.message)}</p>`); }
 
+/* ---------- Gig checklist ---------- */
+const CHECKLIST = [
+  { key: 'contract', label: 'Contract signed' },
+  { key: 'deposit', label: 'Deposit received (or waived)' },
+  { key: 'w9', label: 'W9 sent', optional: true },
+  { key: 'details', label: 'Load-in, set times & day-of contact confirmed' },
+  { key: 'setlist', label: 'Set list finalized' },
+  { key: 'promo', label: 'Promoted (Bandsintown + socials)' },
+  { key: 'paid', label: 'Paid in full' },
+  { key: 'thanks', label: 'Thank-you / review request sent' },
+];
+const REQUIRED = CHECKLIST.filter((c) => !c.optional);
+const taskDone = (gigId, key) => state.tasks.find((t) => t.gig_id === gigId && t.task === key);
+function progress(g) {
+  const done = REQUIRED.filter((c) => taskDone(g.id, c.key)).length;
+  return { done, total: REQUIRED.length, complete: done === REQUIRED.length };
+}
+
 /* ---------- Gigs ---------- */
 function conflictsFor(g) {
   return outsOn(g.gig_date).map((o) => memberByEmail(o.member_email)).filter((m) => m && m.plays);
@@ -330,9 +352,16 @@ function conflictsFor(g) {
 function renderGigs() {
   show('view-gigs');
   const today = ymd(new Date());
-  const list = state.when === 'upcoming'
+  const base = state.when === 'upcoming'
     ? state.gigs.filter((g) => g.gig_date >= today)
     : state.gigs.filter((g) => g.gig_date < today).reverse();
+  const counts = { all: base.length, pending: base.filter((g) => !progress(g).complete).length };
+  counts.complete = counts.all - counts.pending;
+  document.querySelectorAll('.pill-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.status === state.status);
+    b.querySelector('span').textContent = counts[b.dataset.status];
+  });
+  const list = base.filter((g) => state.status === 'all' || (state.status === 'complete') === progress(g).complete);
   $('gig-list').innerHTML = list.length ? list.map((g) => {
     const d = parseYmd(g.gig_date);
     const c = conflictsFor(g);
@@ -340,13 +369,18 @@ function renderGigs() {
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
+      ${(() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.done}/${pr.total} done`}</div>`; })()}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
-  }).join('') : `<div class="empty">${state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
+  }).join('') : `<div class="empty">${state.status !== 'all' ? `No ${state.status} gigs here.` : state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
 }
 document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
   state.when = b.dataset.when;
   document.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+  renderGigs();
+}));
+document.querySelectorAll('.pill-btn').forEach((b) => b.addEventListener('click', () => {
+  state.status = b.dataset.status;
   renderGigs();
 }));
 $('new-gig').addEventListener('click', () => { location.hash = '#/new-gig'; });
@@ -398,6 +432,10 @@ function renderGig(id) {
       ${fact('Production', esc(g.production))}
       ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
     </div>
+    ${(() => { const pr = progress(g); return `<div class="card checklist"><div class="section-head"><h3 class="display sm">Checklist</h3><span class="status-tag ${pr.complete ? 'done' : ''}">${pr.complete ? 'Complete' : `Pending · ${pr.done}/${pr.total}`}</span></div>
+      ${CHECKLIST.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
+        return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
+    </div>`; })()}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -450,4 +488,20 @@ $('delete-gig').addEventListener('click', async () => {
   state.gigs = state.gigs.filter((x) => x.id !== state.editing.id);
   btn.dataset.confirm = ''; btn.textContent = 'Delete';
   location.hash = '#/gigs';
+});
+
+$('gig-detail').addEventListener('click', async (e) => {
+  const row = e.target.closest('[data-task]');
+  if (!row) return;
+  const { task, gig } = row.dataset;
+  row.disabled = true;
+  const existing = taskDone(gig, task);
+  if (existing) {
+    const { error } = await sb.from('gig_tasks').delete().eq('gig_id', gig).eq('task', task);
+    if (!error) state.tasks = state.tasks.filter((t) => !(t.gig_id === gig && t.task === task));
+  } else {
+    const { data, error } = await sb.from('gig_tasks').insert({ gig_id: gig, task }).select().single();
+    if (!error) state.tasks.push(data);
+  }
+  renderGig(gig);
 });

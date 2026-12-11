@@ -183,6 +183,27 @@ textarea { resize: vertical; }
 .detail-actions { display: flex; gap: 10px; margin-top: 16px; }
 .alert { border: 1px solid var(--orange); color: var(--white); padding: 10px 12px; margin-bottom: 14px; background: #2a1607; }
 
+/* Checklist & status */
+.pills { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.pill-btn { border: 1px solid var(--gunmetal); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ash); }
+.pill-btn span { margin-left: 4px; color: var(--white); }
+.pill-btn.active { background: var(--cream); border-color: var(--cream); color: var(--black); }
+.pill-btn.active span { color: var(--black); }
+.prog { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ash); }
+.prog .bar { width: 70px; height: 4px; background: var(--gunmetal); display: inline-block; }
+.prog .bar i { display: block; height: 100%; background: var(--orange); }
+.prog.done { color: var(--cream); }
+.prog.done .bar i { background: var(--cream); }
+.checklist { margin-bottom: 14px; }
+.status-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); }
+.status-tag.done { color: var(--cream); }
+.check-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; padding: 10px 0; border-bottom: 1px solid #1d1d1d; }
+.check-row .box { flex: 0 0 22px; height: 22px; border: 1px solid var(--gunmetal); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--black); }
+.check-row.checked .box { background: var(--cream); border-color: var(--cream); }
+.check-row .ct { display: flex; flex-direction: column; gap: 2px; }
+.check-row.checked .ct > span:first-child { color: var(--ash); text-decoration: line-through; }
+.check-row em { font-style: normal; font-size: 12px; }
+
 /* Sheet */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 20; }
 .sheet {
