@@ -384,14 +384,20 @@ const CHECKLIST = [
   { key: 'deposit', label: 'Deposit received (or waived)', phase: 'pre' },
   { key: 'w9', label: 'W9 sent', phase: 'pre', optional: true },
   { key: 'gcal', label: 'Added to Google Calendar', phase: 'pre' },
-  { key: 'fbevent', label: 'Facebook event created', phase: 'pre', startsMar1: true },
+  { key: 'fbevent', label: 'Facebook event created', phase: 'pre', seasonal: true },
   { key: 'paid', label: 'Paid in full', phase: 'post' },
   { key: 'thanks', label: 'Thank-you / review request sent', phase: 'post' },
 ];
 const taskDone = (gigId, key) => state.tasks.find((t) => t.gig_id === gigId && t.task === key);
 const isPast = (g) => g.gig_date < ymd(new Date());
-// Facebook events for gigs from April on aren't due until March 1 of that year (summer events get made in March).
-const notDueYet = (g, c) => !!c.startsMar1 && g.gig_date.slice(5) >= '04-01' && ymd(new Date()) < `${g.gig_date.slice(0, 4)}-03-01` && !taskDone(g.id, c.key);
+// Facebook events are made by season: summer gigs (May–Oct) starting March 1 of that year,
+// off-season gigs (Nov–Apr) starting August 1 (Nov/Dec: same year; Jan–Apr: the year before).
+function fbStart(g) {
+  const y = Number(g.gig_date.slice(0, 4)), m = Number(g.gig_date.slice(5, 7));
+  if (m >= 5 && m <= 10) return `${y}-03-01`;
+  return `${m >= 11 ? y : y - 1}-08-01`;
+}
+const notDueYet = (g, c) => !!c.seasonal && ymd(new Date()) < fbStart(g) && !taskDone(g.id, c.key);
 // Upcoming gigs are judged on the pre-gig list; past gigs on everything.
 function progress(g) {
   const items = CHECKLIST.filter((c) => !c.optional && !notDueYet(g, c) && (isPast(g) || c.phase === 'pre'));
@@ -407,7 +413,7 @@ function checklistSection(g, phase, title) {
     ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
     ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
       if (c.key === 'deposit') return depositRow(g, c, t, who);
-      if (notDueYet(g, c)) return `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts Mar 1</span></span></button>`;
+      if (notDueYet(g, c)) return `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts ${new Date(fbStart(g) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></span></button>`;
       return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
   </div>`;
 }
