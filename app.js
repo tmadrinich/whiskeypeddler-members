@@ -423,8 +423,10 @@ function checklistSection(g, phase, title) {
     ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
     ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
       if (c.key === 'deposit') return depositRow(g, c, t, who);
-      if (notDueYet(g, c)) return `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts ${new Date(seasonStart(g, c) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></span></button>`;
-      return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
+      if (notDueYet(g, c)) { const later = `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts ${new Date(seasonStart(g, c) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></span></button>`; const ql = quickLink(g, c.key); return ql ? `<div class="extra-wrap">${later}${ql}</div>` : later; }
+      const row = `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`;
+      const link = quickLink(g, c.key);
+      return link ? `<div class="extra-wrap">${row}${link}</div>` : row; }).join('')}
     ${extras.map((x) => { const who = x.by && memberByEmail(x.by); const adder = x.added_by && memberByEmail(x.added_by);
       const day = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       const added = x.added_by ? `Added by ${esc(adder ? adder.name : 'Someone')} · ${day(x.added_at)}` : '';
@@ -441,6 +443,35 @@ function depositRow(g, c, t, who) {
   const actions = !t ? b('received', 'Received') + b('waived', 'Waived')
     : (v === 'waived' ? b('received', 'Mark received') : b('waived', 'Mark waived')) + b('clear', 'Undo');
   return `<div class="check-row dep-row ${t ? 'checked' : ''}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>Deposit received or waived</span>${t ? `<span class="muted small">${esc(VALUE_LABEL[v])} · ${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span><span class="dep-actions">${actions}</span></div>`;
+}
+
+// Quick links next to checklist steps: a pre-filled Google Calendar event, and the band's Facebook events page.
+const FB_EVENTS_URL = 'https://www.facebook.com/whiskeypeddlerband/events';
+function gigTimes(g) {
+  const m = (g.set_times || '').match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  if (!m) return null;
+  const to24 = (h, ap) => (Number(h) % 12) + (ap.toUpperCase() === 'PM' ? 12 : 0);
+  const sh = to24(m[1], m[3] || m[6]), eh = to24(m[4], m[6]);
+  const start = parseYmd(g.gig_date); start.setHours(sh, Number(m[2] || 0));
+  const end = parseYmd(g.gig_date); end.setHours(eh, Number(m[5] || 0));
+  if (end <= start) end.setDate(end.getDate() + 1);
+  return [start, end];
+}
+function gcalUrl(g) {
+  const f = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const t = gigTimes(g);
+  let dates;
+  if (t) dates = `${f(t[0])}/${f(t[1])}`;
+  else { const d = parseYmd(g.gig_date), n = parseYmd(g.gig_date); n.setDate(n.getDate() + 1); dates = `${f(d).slice(0, 8)}/${f(n).slice(0, 8)}`; }
+  const details = [g.set_times && `Set times: ${g.set_times}`, (g.contact_name || g.contact_phone) && `Contact: ${[g.contact_name, g.contact_phone].filter(Boolean).join(' · ')}`,
+    g.production && `Production: ${g.production}`, `Gig sheet: ${location.origin}/#/gig/${g.id}`].filter(Boolean).join('\n');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: `Whiskey Peddler @ ${g.venue}`, dates, ctz: 'America/Chicago', location: g.address || g.city || '', details });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+function quickLink(g, key) {
+  if (key === 'gcal') return `<a class="mini quick-link" href="${esc(gcalUrl(g))}" target="_blank" rel="noopener">Add to Calendar ↗</a>`;
+  if (key === 'fbevent') return `<a class="mini quick-link" href="${FB_EVENTS_URL}" target="_blank" rel="noopener">Open Facebook ↗</a>`;
+  return '';
 }
 
 /* ---------- Gigs ---------- */

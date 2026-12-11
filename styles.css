@@ -376,3 +376,5 @@ body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 .contact-sort-wrap { display: none; margin: 0 0 10px; }
 .contact-sort-wrap select { width: 100%; margin-top: 4px; }
 @media (max-width: 760px) { .contact-sort-wrap { display: block; } }
+
+.quick-link { flex: 0 0 auto; text-decoration: none; white-space: nowrap; }
