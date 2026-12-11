@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1796968571">
+  <link rel="stylesheet" href="styles.css?v=1796969060">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -17,6 +17,8 @@
     <nav class="tabs">
       <button class="tab active" data-view="calendar">Calendar</button>
       <button class="tab" data-view="gigs">Gigs</button>
+      <button class="tab" data-view="money">Payments</button>
+      <button class="tab" data-view="fund">Band Fund</button>
     </nav>
     <button class="link-btn" id="account-link">Account</button>
     <button class="link-btn" id="signout">Sign out</button>
@@ -88,6 +90,42 @@
       <div id="gig-detail"></div>
     </section>
 
+    <!-- Payments & band fund -->
+    <section id="view-money" hidden>
+      <div class="view-head"><h2 class="display" id="money-title">Payments</h2></div>
+      <div id="money-payments">
+        <div class="stats" id="pay-stats"></div>
+        <div class="pills" id="pay-pills">
+          <button class="pill-btn active" data-pay="open">Open <span></span></button>
+          <button class="pill-btn" data-pay="deposit">Deposit due <span></span></button>
+          <button class="pill-btn" data-pay="balance">Balance due <span></span></button>
+          <button class="pill-btn" data-pay="settled">Settled <span></span></button>
+        </div>
+        <div id="pay-list"></div>
+      </div>
+      <div id="money-fund" hidden>
+        <div class="stats" id="fund-stats"></div>
+        <form id="fund-form" class="card form admin-only" style="margin:0 0 14px">
+          <h3 class="display sm">Add entry</h3>
+          <div class="row">
+            <div><label>Date</label><input name="entry_date" type="date" required></div>
+            <div><label>Amount ($)</label><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" required></div>
+          </div>
+          <label>Description</label><input name="description" required placeholder="Starting balance, new cables, gas…">
+          <div class="seg" style="margin:14px 0 0">
+            <button type="button" class="seg-btn fund-dir active" data-dir="out">Money out</button>
+            <button type="button" class="seg-btn fund-dir" data-dir="in">Money in</button>
+          </div>
+          <button class="btn" type="submit">Add to register</button>
+          <p class="muted small" id="fund-msg"></p>
+        </form>
+        <div class="card"><h3 class="display sm" style="margin-bottom:6px">Register</h3>
+          <p class="muted small" style="margin-bottom:8px">Each gig's fund share is added automatically once it's marked paid in full.</p>
+          <div id="fund-list"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="view-account" hidden>
       <h2 class="display" style="margin:8px 0 4px">Account</h2>
@@ -148,6 +186,6 @@
     <div id="sheet-body"></div>
   </div>
 
-  <script type="module" src="app.js?v=1796968571"></script>
+  <script type="module" src="app.js?v=1796969060"></script>
 </body>
 </html>

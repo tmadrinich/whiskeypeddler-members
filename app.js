@@ -29,16 +29,20 @@ const state = {
   month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   when: 'upcoming',
   status: 'all',
-  tasks: [],         // {gig_id, task, done_by, done_at}
+  tasks: [],         // {gig_id, task, value, done_by, done_at}
+  fund: [],
+  moneyView: 'payments',
+  payFilter: 'open',
+  fundDir: 'out',
   editing: null,
 };
 
 /* ---------- Views ---------- */
-const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form', 'view-account'];
+const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form', 'view-account', 'view-money'];
 function show(id) {
   VIEWS.forEach((v) => { $(v).hidden = v !== id; });
   $('topbar').hidden = ['loading', 'login'].includes(id);
-  const tab = id === 'view-calendar' ? 'calendar' : (id.startsWith('view-gig') ? 'gigs' : null);
+  const tab = id === 'view-calendar' ? 'calendar' : id === 'view-money' ? (state.moneyView === 'fund' ? 'fund' : 'money') : (id.startsWith('view-gig') ? 'gigs' : null);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === tab));
   window.scrollTo(0, 0);
 }
@@ -125,14 +129,16 @@ async function boot(session) {
   if (!session) { show('login'); return; }
   show('loading');
   const email = (session.user.email || '').toLowerCase();
-  const [m, b, g, t] = await Promise.all([
+  const [m, b, g, t, f] = await Promise.all([
     sb.from('members').select('*').order('sort'),
     sb.from('blackouts').select('id, member_email, day, note'),
     sb.from('gigs').select('*').order('gig_date'),
     sb.from('gig_tasks').select('*'),
+    sb.from('fund_entries').select('*').order('entry_date'),
   ]);
-  if (m.error || b.error || g.error || t.error) {
-    $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc((m.error || b.error || g.error || t.error).message)}</p>`;
+  const err = m.error || b.error || g.error || t.error || f.error;
+  if (err) {
+    $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc(err.message)}</p>`;
     return;
   }
   state.members = m.data;
@@ -146,6 +152,7 @@ async function boot(session) {
   state.blackouts = b.data;
   state.gigs = g.data;
   state.tasks = t.data;
+  state.fund = f.data;
   document.body.classList.toggle('is-admin', state.me.role === 'admin');
   document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = state.me.role !== 'admin'; });
   route();
@@ -171,12 +178,14 @@ function route() {
   if (h.startsWith('gig/')) { renderGig(h.slice(4)); return; }
   if (h === 'gigs') { renderGigs(); return; }
   if (h === 'account') { renderAccount(); return; }
+  if (h === 'payments' || h === 'money') { state.moneyView = 'payments'; renderMoney(); return; }
+  if (h === 'fund') { state.moneyView = 'fund'; renderMoney(); return; }
   if (h === 'new-gig' && state.me.role === 'admin') { openGigForm(null); return; }
   renderCalendar();
 }
 window.addEventListener('hashchange', () => { if (state.me) route(); });
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-  location.hash = t.dataset.view === 'gigs' ? '#/gigs' : '#/';
+  location.hash = { gigs: '#/gigs', money: '#/payments', fund: '#/fund' }[t.dataset.view] || '#/';
 }));
 
 /* ---------- Holidays & birthdays ---------- */
@@ -352,7 +361,7 @@ function checklistSection(g, phase, title) {
   return `<div class="card checklist"><div class="section-head"><h3 class="display sm">${title}</h3><span class="status-tag ${complete ? 'done' : ''}">${complete ? 'Complete' : `${done}/${req.length}`}</span></div>
     ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
     ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
-      return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
+      return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
   </div>`;
 }
 
@@ -515,4 +524,150 @@ $('gig-detail').addEventListener('click', async (e) => {
     if (!error) state.tasks.push(data);
   }
   renderGig(gig);
+});
+
+/* ---------- Payments & band fund ---------- */
+const VALUE_LABEL = { received: 'Received', waived: 'Waived', na: 'Not needed' };
+const DEPOSIT_PCT = 0.2;
+const moneyGigs = () => state.gigs.filter((g) => g.act !== 'mm');
+function payInfo(g) {
+  const gross = g.gross_pay != null ? Number(g.gross_pay) : null;
+  const dep = taskDone(g.id, 'deposit');
+  const paid = taskDone(g.id, 'paid');
+  const depositAmt = gross != null ? Math.round(gross * DEPOSIT_PCT * 100) / 100 : null;
+  const depositIn = dep && dep.value === 'received' ? depositAmt : 0;
+  const noPay = (paid && paid.value === 'na') || gross === null;
+  const balance = gross != null && !paid ? gross - (depositIn || 0) : 0;
+  const depositDue = !dep && !noPay;
+  const balanceDue = !paid && !noPay;
+  return { gross, dep, paid, depositAmt, depositIn, balance, depositDue, balanceDue, noPay, settled: !balanceDue && !depositDue };
+}
+
+function renderMoney() {
+  show('view-money');
+  $('money-title').textContent = state.moneyView === 'fund' ? 'Band Fund' : 'Payments';
+  $('money-payments').hidden = state.moneyView !== 'payments';
+  $('money-fund').hidden = state.moneyView !== 'fund';
+  document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = state.me.role !== 'admin'; });
+  if (state.moneyView === 'payments') renderPayments(); else renderFund();
+}
+
+function renderPayments() {
+  const gigs = moneyGigs();
+  const infos = gigs.map((g) => [g, payInfo(g)]);
+  const sum = (arr, k) => arr.reduce((a, [, p]) => a + (Number(p[k]) || 0), 0);
+  const depOut = infos.filter(([, p]) => p.depositDue);
+  const balOut = infos.filter(([, p]) => p.balanceDue);
+  $('pay-stats').innerHTML = `
+    <div class="stat"><div class="k">Deposits due</div><div class="v">${money(sum(depOut, 'depositAmt'))}</div><div class="s">${depOut.length} gig${depOut.length === 1 ? '' : 's'}</div></div>
+    <div class="stat"><div class="k">Balances due</div><div class="v">${money(sum(balOut, 'balance'))}</div><div class="s">${balOut.length} gig${balOut.length === 1 ? '' : 's'}</div></div>
+    <div class="stat"><div class="k">Deposits in</div><div class="v">${money(sum(infos, 'depositIn'))}</div><div class="s">received so far</div></div>`;
+  const groups = {
+    open: infos.filter(([, p]) => !p.settled),
+    deposit: depOut,
+    balance: balOut,
+    settled: infos.filter(([, p]) => p.settled),
+  };
+  document.querySelectorAll('[data-pay]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.pay === state.payFilter);
+    b.querySelector('span').textContent = groups[b.dataset.pay].length;
+  });
+  const admin = state.me.role === 'admin';
+  const list = groups[state.payFilter];
+  $('pay-list').innerHTML = list.length ? list.map(([g, p]) => {
+    const d = parseYmd(g.gig_date);
+    const depTag = p.dep ? `<span class="tag ok">${VALUE_LABEL[p.dep.value || 'received']}</span>` : p.noPay ? '<span class="tag">—</span>' : '<span class="tag due">Due</span>';
+    const paidTag = p.paid ? `<span class="tag ok">${p.paid.value === 'na' ? 'No pay' : 'Paid'}</span>` : p.noPay ? '<span class="tag">No pay set</span>' : '<span class="tag due">Due</span>';
+    return `<div class="pay-row card">
+      <div class="pay-head">
+        <a href="#/gig/${g.id}" class="pay-title"><span class="mo">${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}</span><span class="venue">${esc(g.venue)}</span></a>
+        <div class="pay-gross">${p.gross != null ? money(p.gross) : '—'}</div>
+      </div>
+      <div class="pay-line">
+        <div><div class="k">Deposit${p.depositAmt != null ? ` · ${money(p.depositAmt)}` : ''}</div>${depTag}</div>
+        ${admin ? `<div class="pay-actions">${p.dep
+          ? `<button class="mini" data-act="clear" data-task="deposit" data-gig="${g.id}">Undo</button>`
+          : `<button class="mini" data-act="received" data-task="deposit" data-gig="${g.id}">Received</button><button class="mini" data-act="waived" data-task="deposit" data-gig="${g.id}">Waive</button>`}</div>` : ''}
+      </div>
+      <div class="pay-line">
+        <div><div class="k">Balance${p.balanceDue ? ` · ${money(p.balance)}` : ''}</div>${paidTag}</div>
+        ${admin ? `<div class="pay-actions">${p.paid
+          ? `<button class="mini" data-act="clear" data-task="paid" data-gig="${g.id}">Undo</button>`
+          : (p.gross != null ? `<button class="mini" data-act="received" data-task="paid" data-gig="${g.id}">Paid in full</button>` : '')}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('') : '<div class="empty">Nothing here.</div>';
+}
+document.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => { state.payFilter = b.dataset.pay; renderPayments(); }));
+$('pay-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const { act, task, gig } = btn.dataset;
+  btn.disabled = true;
+  if (act === 'clear') {
+    const { error } = await sb.from('gig_tasks').delete().eq('gig_id', gig).eq('task', task);
+    if (!error) state.tasks = state.tasks.filter((t) => !(t.gig_id === gig && t.task === task));
+  } else {
+    const { data, error } = await sb.from('gig_tasks').upsert({ gig_id: gig, task, value: task === 'paid' ? null : act, done_by: state.me.email, done_at: new Date().toISOString() }).select().single();
+    if (!error) { state.tasks = state.tasks.filter((t) => !(t.gig_id === gig && t.task === task)); state.tasks.push(data); }
+    else console.error(error);
+  }
+  renderPayments();
+});
+
+// Register = manual entries + each paid gig's fund share
+function fundRegister() {
+  const auto = moneyGigs().filter((g) => { const p = taskDone(g.id, 'paid'); return p && p.value !== 'na' && g.gross_pay != null; })
+    .map((g) => ({ auto: true, entry_date: g.gig_date, description: `Gig: ${g.venue}`, amount: paySplit(g.gross_pay).fund, gig_id: g.id }));
+  const rows = [...state.fund.map((f) => ({ ...f, amount: Number(f.amount) })), ...auto]
+    .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || (a.auto ? 1 : -1));
+  let bal = 0;
+  rows.forEach((r) => { bal = Math.round((bal + r.amount) * 100) / 100; r.balance = bal; });
+  return rows;
+}
+function renderFund() {
+  const rows = fundRegister();
+  const bal = rows.length ? rows[rows.length - 1].balance : 0;
+  const ins = rows.filter((r) => r.amount > 0).reduce((a, r) => a + r.amount, 0);
+  const outs = rows.filter((r) => r.amount < 0).reduce((a, r) => a + r.amount, 0);
+  const upcoming = moneyGigs().filter((g) => !taskDone(g.id, 'paid') && g.gross_pay != null).reduce((a, g) => a + paySplit(g.gross_pay).fund, 0);
+  $('fund-stats').innerHTML = `
+    <div class="stat"><div class="k">Balance</div><div class="v">${money(bal)}</div><div class="s">right now</div></div>
+    <div class="stat"><div class="k">In / out</div><div class="v sm">+${money(ins)} / −${money(Math.abs(outs))}</div><div class="s">all time</div></div>
+    <div class="stat"><div class="k">Coming in</div><div class="v">${money(upcoming)}</div><div class="s">from booked gigs</div></div>`;
+  const admin = state.me.role === 'admin';
+  $('fund-list').innerHTML = rows.length ? `<table class="register"><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>${rows.slice().reverse().map((r) => {
+    const d = parseYmd(r.entry_date);
+    return `<tr><td>${MONTHS[d.getMonth()]} ${d.getDate()}, ${String(d.getFullYear()).slice(2)}</td>
+      <td>${r.auto ? `<a href="#/gig/${r.gig_id}">${esc(r.description)}</a>` : esc(r.description)}${!r.auto && admin ? ` <button class="mini del" data-del="${r.id}" aria-label="Delete entry">×</button>` : ''}</td>
+      <td class="${r.amount < 0 ? 'neg' : 'pos'}">${r.amount < 0 ? '−' : '+'}${money(Math.abs(r.amount))}</td>
+      <td>${money(r.balance)}</td></tr>`;
+  }).join('')}</tbody></table>` : '<div class="empty">No entries yet. Add a starting balance to begin.</div>';
+  const f = $('fund-form');
+  if (!f.elements.entry_date.value) f.elements.entry_date.value = ymd(new Date());
+}
+document.querySelectorAll('.fund-dir').forEach((b) => b.addEventListener('click', () => {
+  state.fundDir = b.dataset.dir;
+  document.querySelectorAll('.fund-dir').forEach((x) => x.classList.toggle('active', x === b));
+}));
+$('fund-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const amt = Math.abs(Number(f.elements.amount.value));
+  const row = { entry_date: f.elements.entry_date.value, description: f.elements.description.value.trim(), amount: state.fundDir === 'out' ? -amt : amt };
+  $('fund-msg').textContent = 'Saving…';
+  const { data, error } = await sb.from('fund_entries').insert(row).select().single();
+  if (error) { $('fund-msg').textContent = "Couldn't save: " + error.message; return; }
+  state.fund.push(data);
+  f.elements.amount.value = ''; f.elements.description.value = '';
+  $('fund-msg').textContent = 'Added.';
+  renderFund();
+});
+$('fund-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Delete?'; return; }
+  const { error } = await sb.from('fund_entries').delete().eq('id', b.dataset.del);
+  if (!error) state.fund = state.fund.filter((x) => x.id !== b.dataset.del);
+  renderFund();
 });
