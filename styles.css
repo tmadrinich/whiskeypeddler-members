@@ -125,6 +125,10 @@ textarea { resize: vertical; }
 .day.gig { background: #2a1607; border-color: var(--orange); }
 .day .num { font-size: 13px; }
 .day .gigtag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--orange); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daytag { font-size: 10px; font-weight: 500; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daytag.inline { display: inline-block; margin: 4px 8px 0 0; font-size: 11px; letter-spacing: 0.04em; }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.flags .chip { color: var(--cream); }
 .day .outs { display: flex; flex-wrap: wrap; gap: 2px; }
 .pill { font-size: 9px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 3px; background: var(--gunmetal); color: var(--white); }
 .pill.me { background: var(--cream); color: var(--black); }

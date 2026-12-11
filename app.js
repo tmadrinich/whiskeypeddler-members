@@ -175,6 +175,46 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
   location.hash = t.dataset.view === 'gigs' ? '#/gigs' : '#/';
 }));
 
+/* ---------- Holidays & birthdays ---------- */
+const holidayCache = {};
+function nthWeekday(y, m, dow, n) { // n-th (1-based) weekday of month; n = -1 for last
+  if (n > 0) { const d = new Date(y, m, 1); d.setDate(1 + ((dow - d.getDay() + 7) % 7) + (n - 1) * 7); return d; }
+  const d = new Date(y, m + 1, 0); d.setDate(d.getDate() - ((d.getDay() - dow + 7) % 7)); return d;
+}
+function easter(y) { // Anonymous Gregorian algorithm
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1, day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month, day);
+}
+function holidaysFor(y) {
+  if (holidayCache[y]) return holidayCache[y];
+  const list = [
+    [new Date(y, 0, 1), "New Year's Day"],
+    [nthWeekday(y, 0, 1, 3), 'MLK Day'],
+    [new Date(y, 1, 14), "Valentine's Day"],
+    [nthWeekday(y, 1, 1, 3), "Presidents' Day"],
+    [new Date(y, 2, 17), "St. Patrick's Day"],
+    [easter(y), 'Easter'],
+    [nthWeekday(y, 4, 0, 2), "Mother's Day"],
+    [nthWeekday(y, 4, 1, -1), 'Memorial Day'],
+    [nthWeekday(y, 5, 0, 3), "Father's Day"],
+    [new Date(y, 6, 4), 'Independence Day'],
+    [nthWeekday(y, 8, 1, 1), 'Labor Day'],
+    [new Date(y, 9, 31), 'Halloween'],
+    [nthWeekday(y, 10, 4, 4), 'Thanksgiving'],
+    [new Date(y, 11, 24), 'Christmas Eve'],
+    [new Date(y, 11, 25), 'Christmas Day'],
+    [new Date(y, 11, 31), "New Year's Eve"],
+  ];
+  const map = {};
+  list.forEach(([d, name]) => { (map[ymd(d)] ||= []).push(name); });
+  return (holidayCache[y] = map);
+}
+const holidaysOn = (day) => holidaysFor(Number(day.slice(0, 4)))[day] || [];
+const birthdaysOn = (day) => state.members.filter((m) => m.birthday && m.birthday === day.slice(5));
+
 /* ---------- Calendar ---------- */
 const memberByEmail = (e) => state.members.find((m) => m.email === e);
 const outsOn = (day) => state.blackouts.filter((b) => b.day === day);
@@ -198,6 +238,8 @@ function renderCalendar() {
     html += `<button class="${cls}" data-day="${key}">
       <span class="num">${d.getDate()}</span>
       ${gigs.map((g) => `<span class="gigtag">${esc(g.venue)}</span>`).join('')}
+      ${holidaysOn(key).map((h) => `<span class="daytag">${esc(h)}</span>`).join('')}
+      ${birthdaysOn(key).map((m) => `<span class="daytag">🎂 ${esc(m.name)}</span>`).join('')}
       <span class="outs">${outs.map((o) => {
         const m = memberByEmail(o.member_email);
         return `<span class="pill ${o.member_email === state.me.email ? 'me' : ''}">${esc(m ? m.initials : '?')}</span>`;
@@ -236,7 +278,9 @@ function openDay(day) {
   const outs = outsOn(day);
   const isAdmin = state.me.role === 'admin';
   const gigs = gigsOn(day);
-  let html = gigs.map((g) => `<div class="gigbox"><div class="label" style="margin:0 0 4px">Gig booked</div>
+  const flags = [...holidaysOn(day), ...birthdaysOn(day).map((m) => `🎂 ${m.name}'s birthday`)];
+  let html = flags.length ? `<div class="flags">${flags.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : '';
+  html += gigs.map((g) => `<div class="gigbox"><div class="label" style="margin:0 0 4px">Gig booked</div>
       <a href="#/gig/${g.id}" data-close>${esc(g.venue)}${g.city ? ' · ' + esc(g.city) : ''}</a></div>`).join('');
   const people = state.members.filter((m) => m.plays || m.email === state.me.email);
   html += people.map((m) => {
@@ -294,6 +338,7 @@ function renderGigs() {
     return `<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
       <div class="datebox"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div><div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
+      ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
   }).join('') : `<div class="empty">${state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
@@ -340,7 +385,7 @@ function renderGig(id) {
   const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
   const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
   $('gig-detail').innerHTML = `
-    <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}</div>
+    <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}'s birthday`)].map((f) => ' · ' + esc(f)).join('')}</div>
       <h2 class="display">${esc(g.venue)}</h2>${g.city ? `<div class="muted">${esc(g.city)}</div>` : ''}</div>
     ${c.length ? `<div class="alert">Heads up: ${c.map((m) => esc(m.name)).join(', ')} marked this date as can't play.</div>` : ''}
     <div class="facts">
