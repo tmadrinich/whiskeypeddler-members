@@ -378,3 +378,5 @@ body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 @media (max-width: 760px) { .contact-sort-wrap { display: block; } }
 
 .quick-link { flex: 0 0 auto; text-decoration: none; white-space: nowrap; }
+
+.tab-ext { text-decoration: none; }

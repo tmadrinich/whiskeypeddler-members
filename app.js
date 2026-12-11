@@ -227,7 +227,7 @@ function route() {
   renderCalendar();
 }
 window.addEventListener('hashchange', () => { if (state.me) route(); });
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+document.querySelectorAll('.tab[data-view]').forEach((t) => t.addEventListener('click', () => {
   setMenu(false);
   location.hash = { gigs: '#/gigs', money: '#/payments', fund: '#/fund', contacts: '#/contacts', songs: '#/songs' }[t.dataset.view] || '#/';
 }));
