@@ -334,3 +334,20 @@ body.is-voter .band-only { display: none !important; }
 
 .year-head { color: var(--cream); margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--gunmetal); }
 #gig-list > .year-head:first-child { margin-top: 4px; }
+
+/* Contacts */
+.contact-search { width: 100%; margin: 0 0 12px; }
+.card.contact { margin-bottom: 10px; padding: 16px; }
+.contact-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+.contact-head .venue { font-weight: 500; font-size: 16px; }
+.contact-head .tag { flex: 0 0 auto; }
+.contact-line { margin-top: 4px; word-break: break-word; }
+.contact-notes { margin-top: 8px; color: var(--cream); }
+.contact-missing { margin-top: 6px; color: var(--orange); }
+.contact-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
+.contact-foot .mini { margin-left: auto; }
+.contact-form { margin-bottom: 12px; }
+.contact-form label { display: block; }
+.inline-check { display: flex !important; align-items: center; gap: 8px; margin: 6px 0; }
+.inline-check input { width: auto; margin: 0; }
+.link-btn.danger { color: var(--orange); margin-left: auto; }
