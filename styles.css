@@ -84,6 +84,7 @@ input, textarea, select {
   font-size: 16px;
   border-radius: 0;
 }
+input[readonly] { color: var(--ash); }
 input:focus, textarea:focus { outline: 2px solid var(--cream); outline-offset: -1px; }
 textarea { resize: vertical; }
 .btn {

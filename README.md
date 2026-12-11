@@ -10,3 +10,5 @@ Supabase project: Whiskey Peddler Members (inaztxmhckwcatootwls). The key in app
 
 To add or remove someone, edit the `members` table in Supabase.
 - Contracts & checks: admins upload signed contracts (PDF/photo/Word, 25 MB max) on each gig sheet. Files live in the private Supabase Storage bucket `contracts` under `<gig id>/`; members can open them via short-lived signed links. Check photos go under `<gig id>/checks/` (Checks card below Post-gig), uploaded with "+ Deposit" or "+ Final"; the tag is stored in the file name (`<timestamp>__deposit__<name>`). Uploading a contract checks "Contract signed"; check photos don't change any task.
+- Home screen: `icons/` holds the WPB monogram (cream on black, from the main site's `assets/wpblogo.jpeg`) as the Safari "Add to Home Screen" icon and favicon. The home-screen icon opens in Safari (`display: browser`) so email sign-in links keep working.
+- Passwords: login and set-password forms carry `name`/`autocomplete` attributes so iPhones offer to save the password and fill it with Face ID.

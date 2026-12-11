@@ -115,8 +115,9 @@ $('password-form').addEventListener('submit', async (e) => {
       : "Couldn't save: " + error.message;
     return;
   }
-  e.target.reset();
-  $('password-msg').textContent = 'Password saved. Next time, sign in with your email and password.';
+  // Don't clear the fields right away: iPhone/Safari reads them to offer "Save Password".
+  $('password-msg').textContent = 'Password saved. If your phone offers to save it, tap Save. Then you can sign in with Face ID.';
+  setTimeout(() => { $('new-password').value = ''; $('confirm-password').value = ''; }, 3000);
 });
 
 $('signout').addEventListener('click', async () => {

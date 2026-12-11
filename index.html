@@ -6,10 +6,14 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000000">
   <title>Members | Whiskey Peddler</title>
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="WPB Members">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1796970465">
+  <link rel="stylesheet" href="styles.css?v=1796970743">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -32,11 +36,11 @@
       <div class="card login-card">
         <div class="label">Band members only</div>
         <h1 class="display">WHISKEY <span>PEDDLER</span></h1>
-        <form id="login-form">
+        <form id="login-form" method="post" action="#">
           <label for="email">Email</label>
-          <input id="email" type="email" autocomplete="username" required placeholder="you@example.com">
+          <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required placeholder="you@example.com">
           <label for="password">Password</label>
-          <input id="password" type="password" autocomplete="current-password" placeholder="Leave blank to get an email link">
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Leave blank to get an email link">
           <button class="btn" type="submit" id="login-btn">Sign in</button>
           <button class="btn ghost" type="button" id="magic-btn">Email me a sign-in link</button>
         </form>
@@ -135,14 +139,15 @@
     <section id="view-account" hidden>
       <h2 class="display" style="margin:8px 0 4px">Account</h2>
       <p class="muted small" id="account-email"></p>
-      <form id="password-form" class="card form">
+      <form id="password-form" class="card form" method="post" action="#">
         <h3 class="display sm">Set a password</h3>
         <p class="muted small" style="margin-top:6px">Use it to sign in next time without waiting on an email.</p>
-        <input type="email" autocomplete="username" id="pw-username" hidden>
+        <label for="pw-username">Email</label>
+        <input type="email" name="username" autocomplete="username" id="pw-username" readonly>
         <label for="new-password">New password</label>
-        <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+        <input id="new-password" name="new-password" type="password" autocomplete="new-password" minlength="8" required>
         <label for="confirm-password">Confirm password</label>
-        <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required>
+        <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" required>
         <button class="btn" type="submit">Save password</button>
         <p class="muted small" id="password-msg"></p>
       </form>
@@ -191,6 +196,6 @@
     <div id="sheet-body"></div>
   </div>
 
-  <script type="module" src="app.js?v=1796970465"></script>
+  <script type="module" src="app.js?v=1796970743"></script>
 </body>
 </html>
