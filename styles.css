@@ -209,6 +209,8 @@ textarea { resize: vertical; }
 .dep-row { align-items: center; }
 .dep-actions { margin-left: auto; display: flex; gap: 6px; flex: 0 0 auto; }
 .dep-row.checked .box { align-self: flex-start; }
+.check-row.later .box { color: var(--ash); border-style: dashed; }
+.check-row.later .ct > span:first-child { color: var(--ash); }
 .check-row em { font-style: normal; font-size: 12px; }
 
 /* Contracts */
