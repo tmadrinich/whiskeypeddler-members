@@ -461,10 +461,14 @@ function renderGigs() {
     b.querySelector('span').textContent = counts[b.dataset.status];
   });
   const list = state.status === 'all' ? base : tracked.filter((g) => (state.status === 'complete') === progress(g).complete);
+  let lastYear = null;
   $('gig-list').innerHTML = list.length ? list.map((g) => {
     const d = parseYmd(g.gig_date);
+    const yr = g.gig_date.slice(0, 4);
+    const yearHead = yr !== lastYear ? `<h3 class="display sm year-head">${yr}</h3>` : '';
+    lastYear = yr;
     const c = conflictsFor(g);
-    return `<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
+    return `${yearHead}<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}

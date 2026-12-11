@@ -331,3 +331,6 @@ body.is-voter .band-only { display: none !important; }
   .stat:first-child { grid-column: 1 / -1; }
   .vote-results { grid-template-columns: 1fr; }
 }
+
+.year-head { color: var(--cream); margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--gunmetal); }
+#gig-list > .year-head:first-child { margin-top: 4px; }
