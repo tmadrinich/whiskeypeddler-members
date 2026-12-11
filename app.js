@@ -234,12 +234,13 @@ function renderCalendar() {
     const outs = outsOn(key);
     const gigs = gigsOn(key);
     const mine = outs.some((o) => o.member_email === state.me.email);
-    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', gigs.some((g) => g.act !== 'mm') && 'gig', gigs.length && gigs.every((g) => g.act === 'mm') && 'gig-mm'].filter(Boolean).join(' ');
+    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', outs.some((o) => (memberByEmail(o.member_email) || {}).plays) && 'out', gigs.some((g) => g.act !== 'mm') && 'gig', gigs.length && gigs.every((g) => g.act === 'mm') && 'gig-mm'].filter(Boolean).join(' ');
     html += `<button class="${cls}" data-day="${key}">
       <span class="num">${d.getDate()}</span>
       ${gigs.map((g) => `<span class="gigtag${g.act === 'mm' ? ' mm' : ''}">${g.act === 'mm' ? 'MM · ' : ''}${esc(g.venue)}</span>`).join('')}
       ${holidaysOn(key).map((h) => `<span class="daytag">${esc(h)}</span>`).join('')}
       ${birthdaysOn(key).map((m) => `<span class="daytag">🎂 ${esc(m.name)}</span>`).join('')}
+      ${outs.length ? '<span class="outlabel">Out</span>' : ''}
       <span class="outs">${outs.map((o) => {
         const m = memberByEmail(o.member_email);
         return `<span class="pill ${o.member_email === state.me.email ? 'me' : ''}">${esc(m ? m.initials : '?')}</span>`;
