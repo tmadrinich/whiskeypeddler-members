@@ -563,7 +563,7 @@ function showCash(kind, tag, gigId) {
   const k = FILE_KINDS[kind];
   const box = $(`${kind}-picker`);
   box.innerHTML = `<span class="muted small">${k.tags[tag]} · cash</span>
-    <input type="number" class="cash-amt" inputmode="decimal" min="0" step="0.01" placeholder="Amount (optional)">
+    <input type="number" class="cash-amt" inputmode="decimal" min="0" step="0.01" placeholder="$ amount (optional)">
     <button class="mini upload-btn" data-cash-save="${tag}" data-kind="${kind}" data-gig="${gigId}">Save</button>
     <button class="mini" data-cancel="${kind}">Cancel</button>`;
   box.querySelector('.cash-amt').focus();
