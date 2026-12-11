@@ -1201,7 +1201,22 @@ const contacts = { loaded: false, list: [], q: '', stat: 'all', editing: null };
 const CONTACT_FIELDS = [
   ['venue', 'Venue / event'], ['city', 'City, state'], ['type', 'Type'], ['contact_name', 'Contact'],
   ['phone', 'Phone'], ['email', 'Email'], ['status', 'Status (e.g. Booked 6/19/27, Not booked)'],
+  ['dates_played', 'Dates played (e.g. 7/12/25; 7/11/26)'],
 ];
+// Last played = latest date in "dates played" that's already happened (skips cancelled/upcoming ones).
+function lastPlayed(c) {
+  const today = ymd(new Date());
+  let best = null;
+  (c.dates_played || '').split(/[;,]| and /).forEach((part) => {
+    if (/cancel/i.test(part)) return;
+    const m = part.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (!m) return;
+    const y = m[3].length === 2 ? '20' + m[3] : m[3];
+    const d = `${y}-${pad(+m[1])}-${pad(+m[2])}`;
+    if (d <= today && (!best || d > best)) best = d;
+  });
+  return best;
+}
 const contactStat = (c) => { const s = (c.status || '').toLowerCase();
   return s.startsWith('booked') ? 'booked' : s.startsWith('not booked') ? 'open' : /tentative|contract sent|pending/.test(s) ? 'progress' : 'other'; };
 async function renderContacts() {
@@ -1243,9 +1258,10 @@ function drawContacts() {
       <div class="ct-name">${esc(c.contact_name || '')}</div>
       <div class="ct-phone">${phoneHtml}</div>
       <div class="ct-email">${emails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join('<br>')}</div>
+      <div class="ct-last">${(() => { const lp = lastPlayed(c); return lp ? `<span class="ct-mlabel">Last played </span>${parseYmd(lp).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })}` : ''; })()}</div>
       <div class="ct-status">${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
     </div>`; }).join('');
-  $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow"><div>Venue</div><div>Contact</div><div>Phone</div><div>Email</div><div>Status</div></div>${rows}</div>`
+  $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow"><div>Venue</div><div>Contact</div><div>Phone</div><div>Email</div><div>Last played</div><div class="ct-status">Status</div></div>${rows}</div>`
     : `<div class="empty">No contacts here.</div>`;
 }
 $('contact-search').addEventListener('input', (e) => { contacts.q = e.target.value; drawContacts(); });
