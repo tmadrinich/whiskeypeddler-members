@@ -535,7 +535,14 @@ function parseName(name, k) {
   const mm = k.methods && m[2].match(/^([a-z]+)__(.*)$/);
   const method = mm && k.methods[mm[1]] ? mm[1] : (k.methods ? 'check' : null);
   let label = mm && k.methods[mm[1]] ? mm[2] : m[2];
-  if (method === 'cash') { const amt = label.match(/^cash-(\d+(?:\.\d+)?)/); label = amt ? money(Number(amt[1])) : 'Cash receipt'; }
+  // Amount: <method>__amt-1200__<file>. Generated receipts (no photo) are named receipt.png / cash-<amt>.png.
+  const a = label.match(/^amt-(\d+(?:\.\d+)?)__(.*)$/);
+  const legacyCash = label.match(/^cash-(\d+(?:\.\d+)?)\.png$/);
+  const amount = a ? Number(a[1]) : legacyCash ? Number(legacyCash[1]) : null;
+  const file = a ? a[2] : label;
+  const generated = /^(receipt|cash-.*)\.png$/.test(file);
+  if (amount != null) label = money(amount) + (generated ? '' : ' · photo');
+  else if (generated) label = 'No amount noted';
   return { tag: k.tags[m[1]], method: method && k.methods[method], label };
 }
 function fileCard(kind) {
@@ -554,32 +561,34 @@ function showPicker(kind, tag, gigId) {
   const box = $(`${kind}-picker`);
   box.hidden = false;
   box.innerHTML = `<span class="muted small">${k.tags[tag]} paid by</span>
-    ${['check', 'venmo'].map((m) => `<label class="mini">${k.methods[m]}<input type="file" class="file-input" data-kind="${kind}" data-tag="${tag}" data-method="${m}" data-gig="${gigId}" accept="${k.accept}" hidden></label>`).join('')}
-    <button class="mini" data-cash="${tag}" data-kind="${kind}" data-gig="${gigId}">Cash</button>
-    <button class="mini" data-cancel="${kind}">Cancel</button>
-    <p class="muted small pick-hint">Check: photo of the check. Venmo: screenshot of the payment.</p>`;
+    ${Object.entries(k.methods).map(([m, text]) => `<button class="mini" data-method="${m}" data-tag="${tag}" data-kind="${kind}" data-gig="${gigId}">${text}</button>`).join('')}
+    <button class="mini" data-cancel="${kind}">Cancel</button>`;
 }
-function showCash(kind, tag, gigId) {
+// Amount and photo are both optional. With no photo, a small receipt image is saved instead.
+function showPayForm(kind, tag, method, gigId) {
   const k = FILE_KINDS[kind];
   const box = $(`${kind}-picker`);
-  box.innerHTML = `<span class="muted small">${k.tags[tag]} · cash</span>
+  const photo = method === 'venmo' ? 'screenshot' : 'photo';
+  box.innerHTML = `<span class="muted small">${k.tags[tag]} · ${k.methods[method]}</span>
     <input type="number" class="cash-amt" inputmode="decimal" min="0" step="0.01" placeholder="$ amount (optional)">
-    <button class="mini upload-btn" data-cash-save="${tag}" data-kind="${kind}" data-gig="${gigId}">Save</button>
-    <button class="mini" data-cancel="${kind}">Cancel</button>`;
+    <label class="mini">+ ${photo}<input type="file" class="pay-file" accept="${k.accept}" hidden></label>
+    <button class="mini upload-btn" data-pay-save="${tag}" data-method="${method}" data-kind="${kind}" data-gig="${gigId}">Save</button>
+    <button class="mini" data-cancel="${kind}">Cancel</button>
+    <p class="muted small pick-hint">${method === 'cash' ? 'No photo needed.' : `${photo[0].toUpperCase() + photo.slice(1)} optional.`}</p>`;
   box.querySelector('.cash-amt').focus();
 }
 // The bucket only takes images/PDFs, so a cash payment is saved as a small receipt image.
-function cashReceipt(tagLabel, amount, gig) {
+function payReceipt(tagLabel, methodLabel, amount, gig) {
   const c = document.createElement('canvas'); c.width = 600; c.height = 320;
   const x = c.getContext('2d');
   x.fillStyle = '#0d0d0d'; x.fillRect(0, 0, 600, 320);
   x.strokeStyle = '#E8772E'; x.lineWidth = 4; x.strokeRect(12, 12, 576, 296);
-  x.fillStyle = '#E8772E'; x.font = '800 26px "Big Shoulders Display", Impact, sans-serif'; x.fillText(`CASH ${tagLabel.toUpperCase()}`, 40, 70);
+  x.fillStyle = '#E8772E'; x.font = '800 26px "Big Shoulders Display", Impact, sans-serif'; x.fillText(`${methodLabel.toUpperCase()} ${tagLabel.toUpperCase()}`, 40, 70);
   x.fillStyle = '#F1D09D'; x.font = '900 72px "Big Shoulders Display", Impact, sans-serif'; x.fillText(amount != null ? money(amount) : 'Amount not noted', 40, 160);
   x.fillStyle = '#ffffff'; x.font = '20px "Helvetica Neue", Helvetica, Arial, sans-serif';
   x.fillText(`${gig.venue || 'Gig'} · ${gig.gig_date}`, 40, 220);
   x.fillText(`Logged by ${state.me.name || state.me.email} · ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`, 40, 260);
-  return new Promise((res) => c.toBlob((b) => res(new File([b], `cash-${amount != null ? amount : 'receipt'}.png`, { type: 'image/png' })), 'image/png'));
+  return new Promise((res) => c.toBlob((b) => res(new File([b], 'receipt.png', { type: 'image/png' })), 'image/png'));
 }
 async function loadFiles(gigId, kind) {
   const k = FILE_KINDS[kind];
@@ -598,18 +607,18 @@ async function loadFiles(gigId, kind) {
     </div>`; }).join('')
     : `<p class="muted small">${k.empty}${admin ? k.hint : ''}</p>`;
 }
-async function uploadFile(g, kind, file, tag, method) {
+async function uploadFile(g, kind, file, tag, method, amount) {
   const k = FILE_KINDS[kind];
   const msg = $(`${kind}-msg`);
   if (!file) return;
   if (file.size > MAX_MB * 1024 * 1024) { msg.textContent = `That file is over ${MAX_MB} MB.`; return; }
   const safe = file.name.replace(/[^\w.\- ]+/g, '_').slice(-120);
   msg.textContent = 'Uploading…';
-  const m = method && k.methods?.[method] ? method + '__' : '';
+  const m = method && k.methods?.[method] ? method + '__' + (amount != null ? `amt-${amount}__` : '') : '';
   const { error } = await sb.storage.from(BUCKET).upload(`${k.dir(g.id)}/${Date.now()}__${tag && k.tags?.[tag] ? tag + '__' : ''}${m}${safe}`, file, { contentType: file.type || undefined });
   if (error) { msg.textContent = "Couldn't upload: " + error.message; return; }
   const picker = $(`${kind}-picker`); if (picker) { picker.hidden = true; picker.innerHTML = ''; }
-  msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} (${(k.methods?.[method] || 'check').toLowerCase()}) logged.` : 'Uploaded.';
+  msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} (${(k.methods?.[method] || 'check').toLowerCase()}) logged${amount != null ? ' · ' + money(amount) : ''}.` : 'Uploaded.';
   // A signed contract on file checks its box. (Check photos don't: a check may be the deposit.)
   if (k.autoTask && !taskDone(g.id, k.autoTask)) {
     const { data, error: tErr } = await sb.from('gig_tasks').insert({ gig_id: g.id, task: k.autoTask }).select().single();
@@ -618,6 +627,8 @@ async function uploadFile(g, kind, file, tag, method) {
   loadFiles(g.id, kind);
 }
 $('gig-detail').addEventListener('change', (e) => {
+  const pf = e.target.closest('.pay-file');
+  if (pf) { const l = pf.closest('label'); if (pf.files[0]) l.firstChild.textContent = '✓ ' + pf.files[0].name.slice(0, 18); return; }
   const fi = e.target.closest('.file-input');
   if (!fi || !fi.files[0]) return;
   const g = state.gigs.find((x) => x.id === (fi.dataset.gig || location.hash.split('/')[2]));
@@ -629,19 +640,20 @@ $('gig-detail').addEventListener('click', async (e) => {
   if (pick) { showPicker(pick.dataset.kind, pick.dataset.pick, location.hash.split('/')[2]); return; }
   const cancel = e.target.closest('[data-cancel]');
   if (cancel) { const b = $(`${cancel.dataset.cancel}-picker`); b.hidden = true; b.innerHTML = ''; return; }
-  const cash = e.target.closest('[data-cash]');
-  if (cash) { showCash(cash.dataset.kind, cash.dataset.cash, cash.dataset.gig); return; }
-  const save = e.target.closest('[data-cash-save]');
+  const save = e.target.closest('[data-pay-save]');
   if (save) {
+    const k = FILE_KINDS[save.dataset.kind], tag = save.dataset.paySave, method = save.dataset.method;
     const g = state.gigs.find((x) => x.id === save.dataset.gig);
     const v = save.parentElement.querySelector('.cash-amt').value;
     const amt = v === '' ? null : Math.round(Number(v) * 100) / 100;
     save.disabled = true;
-    const file = await cashReceipt(FILE_KINDS[save.dataset.kind].tags[save.dataset.cashSave], amt, g);
-    await uploadFile(g, save.dataset.kind, file, save.dataset.cashSave, 'cash');
+    const file = save.parentElement.querySelector('.pay-file').files[0] || await payReceipt(k.tags[tag], k.methods[method], amt, g);
+    await uploadFile(g, save.dataset.kind, file, tag, method, amt);
     save.disabled = false;
     return;
   }
+  const meth = e.target.closest('[data-method]:not([data-pay-save])');
+  if (meth) { showPayForm(meth.dataset.kind, meth.dataset.tag, meth.dataset.method, meth.dataset.gig); return; }
   const open = e.target.closest('[data-open]');
   if (open) {
     // Open the tab now so phone browsers don't block it, then point it at the signed link.
