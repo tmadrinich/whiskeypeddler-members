@@ -367,13 +367,14 @@ function renderGigs() {
   const base = state.when === 'upcoming'
     ? state.gigs.filter((g) => g.gig_date >= today)
     : state.gigs.filter((g) => g.gig_date < today).reverse();
-  const counts = { all: base.length, pending: base.filter((g) => !progress(g).complete).length };
-  counts.complete = counts.all - counts.pending;
+  const tracked = base.filter((g) => g.act !== 'mm'); // Matt Mueller shows are info only
+  const counts = { all: base.length, pending: tracked.filter((g) => !progress(g).complete).length };
+  counts.complete = tracked.length - counts.pending;
   document.querySelectorAll('.pill-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.status === state.status);
     b.querySelector('span').textContent = counts[b.dataset.status];
   });
-  const list = base.filter((g) => state.status === 'all' || (state.status === 'complete') === progress(g).complete);
+  const list = state.status === 'all' ? base : tracked.filter((g) => (state.status === 'complete') === progress(g).complete);
   $('gig-list').innerHTML = list.length ? list.map((g) => {
     const d = parseYmd(g.gig_date);
     const c = conflictsFor(g);
@@ -381,7 +382,7 @@ function renderGigs() {
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
-      ${(() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
+      ${g.act === 'mm' ? '' : (() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
   }).join('') : `<div class="empty">${state.status !== 'all' ? `No ${state.status} gigs here.` : state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
@@ -444,7 +445,7 @@ function renderGig(id) {
       ${fact('Production', esc(g.production))}
       ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
     </div>
-    ${checklistSection(g, 'pre', 'Pre-gig checklist')}
+    ${isMM ? '' : checklistSection(g, 'pre', 'Pre-gig checklist')}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -453,7 +454,7 @@ function renderGig(id) {
       <tr class="total"><td>Band fund</td><td>${money(p.fund)}</td></tr>
     </table></div>` : ''}
     ${isMM && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
-    ${checklistSection(g, 'post', 'Post-gig')}
+    ${isMM ? '' : checklistSection(g, 'post', 'Post-gig')}
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
