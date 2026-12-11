@@ -1,0 +1,356 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SUPABASE_URL = 'https://inaztxmhckwcatootwls.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_5E7CgOXAoky6NPN-7h4SUA_22zYcXsk'; // publishable key, safe in the browser
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Pay split rules: 5% booking to Amber, rest split 6 ways (5 members + band fund).
+// Member shares round up to the nearest $5; the fund gets the balance, capped at $300.
+const BOOKING_PCT = 0.05;
+const PLAYERS = 5;
+const FUND_CAP = 300;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const longDate = (s) => parseYmd(s).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+const state = {
+  me: null,          // members row for the signed-in user
+  members: [],
+  blackouts: [],     // {id, member_email, day, note}
+  gigs: [],
+  month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  when: 'upcoming',
+  editing: null,
+};
+
+/* ---------- Views ---------- */
+const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form'];
+function show(id) {
+  VIEWS.forEach((v) => { $(v).hidden = v !== id; });
+  $('topbar').hidden = ['loading', 'login'].includes(id);
+  const tab = id === 'view-calendar' ? 'calendar' : (id.startsWith('view-gig') ? 'gigs' : null);
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === tab));
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Auth ---------- */
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('email').value.trim().toLowerCase();
+  const btn = e.target.querySelector('button');
+  btn.disabled = true;
+  $('login-msg').textContent = 'Sending…';
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.origin + window.location.pathname },
+  });
+  btn.disabled = false;
+  if (error) {
+    const notMember = /members list|Database error/i.test(error.message);
+    $('login-msg').textContent = notMember
+      ? "That email isn't on the band list. Use the email you gave Taylor."
+      : /rate|limit/i.test(error.message)
+        ? 'Too many sign-in emails right now. Try again in a few minutes.'
+        : 'Could not send the link: ' + error.message;
+  } else {
+    $('login-msg').textContent = 'Check your email for the sign-in link. Open it on this device.';
+  }
+});
+
+$('signout').addEventListener('click', async () => {
+  await sb.auth.signOut();
+  state.me = null;
+  show('login');
+});
+
+async function boot(session) {
+  if (!session) { show('login'); return; }
+  show('loading');
+  const email = (session.user.email || '').toLowerCase();
+  const [m, b, g] = await Promise.all([
+    sb.from('members').select('*').order('sort'),
+    sb.from('blackouts').select('id, member_email, day, note'),
+    sb.from('gigs').select('*').order('gig_date'),
+  ]);
+  if (m.error || b.error || g.error) {
+    $('loading').innerHTML = `<p class="muted">Something went wrong loading the site. ${esc((m.error || b.error || g.error).message)}</p>`;
+    return;
+  }
+  state.members = m.data;
+  state.me = m.data.find((x) => x.email === email);
+  if (!state.me) {
+    await sb.auth.signOut();
+    show('login');
+    $('login-msg').textContent = "That email isn't on the band list.";
+    return;
+  }
+  state.blackouts = b.data;
+  state.gigs = g.data;
+  document.body.classList.toggle('is-admin', state.me.role === 'admin');
+  document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = state.me.role !== 'admin'; });
+  route();
+}
+
+let booted = false;
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') { booted = false; show('login'); return; }
+  if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
+    if (booted && event === 'SIGNED_IN') return;
+    booted = !!session;
+    // Clean auth params out of the address bar
+    if (location.hash.includes('access_token') || location.search.includes('code=')) {
+      history.replaceState(null, '', location.pathname);
+    }
+    setTimeout(() => boot(session), 0);
+  }
+});
+
+/* ---------- Routing ---------- */
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  if (h.startsWith('gig/')) { renderGig(h.slice(4)); return; }
+  if (h === 'gigs') { renderGigs(); return; }
+  if (h === 'new-gig' && state.me.role === 'admin') { openGigForm(null); return; }
+  renderCalendar();
+}
+window.addEventListener('hashchange', () => { if (state.me) route(); });
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  location.hash = t.dataset.view === 'gigs' ? '#/gigs' : '#/';
+}));
+
+/* ---------- Calendar ---------- */
+const memberByEmail = (e) => state.members.find((m) => m.email === e);
+const outsOn = (day) => state.blackouts.filter((b) => b.day === day);
+const gigsOn = (day) => state.gigs.filter((g) => g.gig_date === day);
+
+function renderCalendar() {
+  show('view-calendar');
+  const first = state.month;
+  $('month-title').textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const start = new Date(first); start.setDate(1 - first.getDay());
+  const today = ymd(new Date());
+  let html = '';
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    if (i >= 35 && d.getMonth() !== first.getMonth()) break;
+    const key = ymd(d);
+    const outs = outsOn(key);
+    const gigs = gigsOn(key);
+    const mine = outs.some((o) => o.member_email === state.me.email);
+    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', gigs.length && 'gig'].filter(Boolean).join(' ');
+    html += `<button class="${cls}" data-day="${key}">
+      <span class="num">${d.getDate()}</span>
+      ${gigs.map((g) => `<span class="gigtag">${esc(g.venue)}</span>`).join('')}
+      <span class="outs">${outs.map((o) => {
+        const m = memberByEmail(o.member_email);
+        return `<span class="pill ${o.member_email === state.me.email ? 'me' : ''}">${esc(m ? m.initials : '?')}</span>`;
+      }).join('')}</span>
+    </button>`;
+  }
+  $('cal-grid').innerHTML = html;
+  $('legend').innerHTML = state.members.filter((m) => m.plays).map((m) => `<span><b>${esc(m.initials)}</b> ${esc(m.name)}</span>`).join('');
+  renderOpenDates();
+}
+
+function renderOpenDates() {
+  const out = [];
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  const end = new Date(d); end.setMonth(end.getMonth() + 6);
+  const playerEmails = new Set(state.members.filter((m) => m.plays).map((m) => m.email));
+  for (; d <= end; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 5 && d.getDay() !== 6) continue;
+    const key = ymd(d);
+    const blocked = outsOn(key).some((o) => playerEmails.has(o.member_email));
+    if (!blocked && !gigsOn(key).length) out.push(key);
+  }
+  $('open-dates').innerHTML = out.length
+    ? out.map((k) => { const x = parseYmd(k); return `<button class="chip" data-jump="${k}">${DOW[x.getDay()]} ${MONTHS[x.getMonth()]} ${x.getDate()}</button>`; }).join('')
+    : '<span class="muted small">No fully open weekends in the next 6 months.</span>';
+}
+
+$('prev-month').addEventListener('click', () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); renderCalendar(); });
+$('next-month').addEventListener('click', () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); renderCalendar(); });
+$('cal-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b) openDay(b.dataset.day); });
+$('open-dates').addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) openDay(b.dataset.jump); });
+
+/* ---------- Day sheet ---------- */
+function openDay(day) {
+  $('sheet-title').textContent = longDate(day);
+  const outs = outsOn(day);
+  const isAdmin = state.me.role === 'admin';
+  const gigs = gigsOn(day);
+  let html = gigs.map((g) => `<div class="gigbox"><div class="label" style="margin:0 0 4px">Gig booked</div>
+      <a href="#/gig/${g.id}" data-close>${esc(g.venue)}${g.city ? ' · ' + esc(g.city) : ''}</a></div>`).join('');
+  const people = state.members.filter((m) => m.plays || m.email === state.me.email);
+  html += people.map((m) => {
+    const o = outs.find((x) => x.member_email === m.email);
+    const canEdit = m.email === state.me.email || isAdmin;
+    return `<div class="who">
+      <div><div>${esc(m.name)}${m.email === state.me.email ? ' (you)' : ''}</div>
+        <div class="st ${o ? 'out' : 'in'}">${o ? "Can't play" : 'Available'}</div></div>
+      ${canEdit ? `<button class="toggle" data-toggle="${esc(m.email)}">${o ? 'Mark available' : "Mark can't play"}</button>` : ''}
+    </div>`;
+  }).join('');
+  $('sheet-body').innerHTML = html;
+  $('sheet-body').dataset.day = day;
+  $('day-sheet').hidden = false;
+  $('sheet-backdrop').hidden = false;
+}
+function closeSheet() { $('day-sheet').hidden = true; $('sheet-backdrop').hidden = true; }
+$('sheet-backdrop').addEventListener('click', closeSheet);
+$('sheet-body').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-close]')) { closeSheet(); return; }
+  const t = e.target.closest('[data-toggle]');
+  if (!t) return;
+  const email = t.dataset.toggle;
+  const day = $('sheet-body').dataset.day;
+  t.disabled = true;
+  const existing = state.blackouts.find((b) => b.member_email === email && b.day === day);
+  if (existing) {
+    const { error } = await sb.from('blackouts').delete().eq('id', existing.id);
+    if (!error) state.blackouts = state.blackouts.filter((b) => b.id !== existing.id);
+    else alertErr(error);
+  } else {
+    const { data, error } = await sb.from('blackouts').insert({ member_email: email, day }).select('id, member_email, day, note').single();
+    if (!error) state.blackouts.push(data);
+    else alertErr(error);
+  }
+  openDay(day);
+  renderCalendar();
+});
+function alertErr(error) { console.error(error); $('sheet-body').insertAdjacentHTML('afterbegin', `<p class="alert">Couldn't save: ${esc(error.message)}</p>`); }
+
+/* ---------- Gigs ---------- */
+function conflictsFor(g) {
+  return outsOn(g.gig_date).map((o) => memberByEmail(o.member_email)).filter((m) => m && m.plays);
+}
+
+function renderGigs() {
+  show('view-gigs');
+  const today = ymd(new Date());
+  const list = state.when === 'upcoming'
+    ? state.gigs.filter((g) => g.gig_date >= today)
+    : state.gigs.filter((g) => g.gig_date < today).reverse();
+  $('gig-list').innerHTML = list.length ? list.map((g) => {
+    const d = parseYmd(g.gig_date);
+    const c = conflictsFor(g);
+    return `<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
+      <div class="datebox"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
+      <div><div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
+      ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
+    </a>`;
+  }).join('') : `<div class="empty">${state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
+}
+document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+  state.when = b.dataset.when;
+  document.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+  renderGigs();
+}));
+$('new-gig').addEventListener('click', () => { location.hash = '#/new-gig'; });
+$('back-to-gigs').addEventListener('click', () => { location.hash = '#/gigs'; });
+
+export function paySplit(gross) {
+  const g = Number(gross) || 0;
+  const booking = Math.round(g * BOOKING_PCT * 100) / 100;
+  const net = g - booking;
+  let share = Math.ceil(net / (PLAYERS + 1) / 5) * 5;
+  if (share * PLAYERS > net) share = Math.floor(net / PLAYERS / 5) * 5; // tiny gigs: never pay out more than the net
+  let fund = Math.round((net - share * PLAYERS) * 100) / 100;
+  if (fund > FUND_CAP) {
+    const extra = fund - FUND_CAP;
+    share = Math.floor((share + extra / PLAYERS) * 100) / 100;
+    fund = Math.round((net - share * PLAYERS) * 100) / 100;
+  }
+  return { gross: g, booking, net, share, fund };
+}
+
+function renderSetlist(text) {
+  if (!text || !text.trim()) return '<p class="muted">No set list yet.</p>';
+  const blocks = text.replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+  return blocks.map((lines, i) => {
+    let title = `Set ${i + 1}`;
+    if (/^set\b/i.test(lines[0]) && lines.length > 1) title = lines.shift();
+    return `<div class="set"><h4>${esc(title)}</h4><ol>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></div>`;
+  }).join('');
+}
+
+function renderGig(id) {
+  const g = state.gigs.find((x) => x.id === id);
+  if (!g) { location.hash = '#/gigs'; return; }
+  show('view-gig');
+  const c = conflictsFor(g);
+  const p = g.gross_pay != null ? paySplit(g.gross_pay) : null;
+  const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
+  const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
+  $('gig-detail').innerHTML = `
+    <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}</div>
+      <h2 class="display">${esc(g.venue)}</h2>${g.city ? `<div class="muted">${esc(g.city)}</div>` : ''}</div>
+    ${c.length ? `<div class="alert">Heads up: ${c.map((m) => esc(m.name)).join(', ')} marked this date as can't play.</div>` : ''}
+    <div class="facts">
+      ${fact('Load-in', esc(g.load_in))}
+      ${fact('Set times', esc(g.set_times))}
+      ${fact('Address', g.address ? `<a href="https://maps.google.com/?q=${encodeURIComponent(g.address)}" target="_blank" rel="noopener">${esc(g.address)}</a>` : '', true)}
+      ${fact('Contact', [esc(g.contact_name), g.contact_phone ? `<a href="tel:${esc(g.contact_phone.replace(/[^\d+]/g, ''))}">${esc(g.contact_phone)}</a>` : ''].filter(Boolean).join(' · '))}
+      ${fact('Production', esc(g.production))}
+      ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
+    </div>
+    <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
+    ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
+      <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
+      <tr><td>Booking (${amber ? esc(amber.name) : 'booking'}, 5%)</td><td>${money(p.booking)}</td></tr>
+      <tr><td>Each member (×${PLAYERS})</td><td>${money(p.share)}</td></tr>
+      <tr class="total"><td>Band fund</td><td>${money(p.fund)}</td></tr>
+    </table></div>` : ''}
+    ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
+  const eb = $('edit-gig');
+  if (eb) eb.addEventListener('click', () => openGigForm(g));
+}
+
+/* ---------- Gig form (admins) ---------- */
+const FIELDS = ['gig_date', 'venue', 'city', 'address', 'load_in', 'set_times', 'contact_name', 'contact_phone', 'production', 'gross_pay', 'setlist', 'notes'];
+function openGigForm(g) {
+  state.editing = g;
+  show('view-gig-form');
+  $('gig-form-title').textContent = g ? 'Edit gig' : 'Add gig';
+  $('delete-gig').hidden = !g;
+  $('gig-form-msg').textContent = '';
+  const f = $('gig-form');
+  FIELDS.forEach((k) => { f.elements[k].value = g && g[k] != null ? g[k] : ''; });
+}
+$('cancel-gig').addEventListener('click', () => {
+  location.hash = state.editing ? `#/gig/${state.editing.id}` : '#/gigs';
+  if (state.editing) route();
+});
+$('gig-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const row = {};
+  FIELDS.forEach((k) => { const v = f.elements[k].value.trim(); row[k] = v === '' ? null : v; });
+  if (row.gross_pay != null) row.gross_pay = Number(row.gross_pay);
+  $('gig-form-msg').textContent = 'Saving…';
+  const q = state.editing
+    ? sb.from('gigs').update(row).eq('id', state.editing.id).select().single()
+    : sb.from('gigs').insert(row).select().single();
+  const { data, error } = await q;
+  if (error) { $('gig-form-msg').textContent = "Couldn't save: " + error.message; return; }
+  state.gigs = state.gigs.filter((x) => x.id !== data.id).concat(data).sort((a, b) => a.gig_date.localeCompare(b.gig_date));
+  location.hash = `#/gig/${data.id}`;
+  route();
+});
+$('delete-gig').addEventListener('click', async () => {
+  const btn = $('delete-gig');
+  if (btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = 'Tap again to delete'; return; }
+  const { error } = await sb.from('gigs').delete().eq('id', state.editing.id);
+  if (error) { $('gig-form-msg').textContent = "Couldn't delete: " + error.message; return; }
+  state.gigs = state.gigs.filter((x) => x.id !== state.editing.id);
+  btn.dataset.confirm = ''; btn.textContent = 'Delete';
+  location.hash = '#/gigs';
+});

@@ -1,2 +1,11 @@
-# whiskeypeddler-members
-Internal members site for Whiskey Peddler (members.whiskeypeddlerband.com)
+# Whiskey Peddler Members
+
+Internal site at https://members.whiskeypeddlerband.com (GitHub Pages).
+
+- Login: Supabase email magic link. Only emails in the `members` table can sign in.
+- Blackout calendar: members tap a date to mark "can't play". Open weekends list for booking.
+- Gig sheets: admins (Taylor, Amber) add gigs with set list, details and gross pay. Pay split: 5% booking, rest split 6 ways (5 members + band fund), shares rounded up to $5, fund capped at $300.
+
+Supabase project: Whiskey Peddler Members (inaztxmhckwcatootwls). The key in app.js is the publishable key; data is protected by row-level security.
+
+To add or remove someone, edit the `members` table in Supabase.

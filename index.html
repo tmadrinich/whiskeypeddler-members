@@ -2,73 +2,123 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
   <title>Members | Whiskey Peddler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --black: #000000;
-      --cream: #F1D09D;
-      --white: #FFFFFF;
-      --orange: #E8772E;
-      --back-room: #111111;
-      --gunmetal: #333333;
-      --ash: #C8C8C8;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--black);
-      color: var(--white);
-      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      padding: 24px;
-    }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--back-room);
-      border: 1px solid var(--gunmetal);
-      padding: 40px 32px;
-      text-align: center;
-    }
-    .label {
-      font-weight: 500;
-      font-size: 12px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--orange);
-      margin-bottom: 12px;
-    }
-    h1 {
-      font-family: "Big Shoulders Display", Impact, sans-serif;
-      font-weight: 900;
-      font-size: 44px;
-      line-height: 1;
-      letter-spacing: 0.02em;
-      text-transform: uppercase;
-    }
-    h1 span { color: var(--cream); }
-    p {
-      margin-top: 20px;
-      font-size: 15px;
-      line-height: 1.5;
-      color: var(--ash);
-    }
-    a { color: var(--cream); }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="card">
-    <div class="label">Band members only</div>
-    <h1>Whiskey <span>Peddler</span></h1>
-    <p>Blackout calendar and gig sheets are on the way. Sign-in opens soon.</p>
-    <p><a href="https://whiskeypeddlerband.com">whiskeypeddlerband.com</a></p>
+  <header class="topbar" id="topbar" hidden>
+    <div class="brand">WHISKEY <span>PEDDLER</span><small>MEMBERS</small></div>
+    <nav class="tabs">
+      <button class="tab active" data-view="calendar">Calendar</button>
+      <button class="tab" data-view="gigs">Gigs</button>
+    </nav>
+    <button class="link-btn" id="signout">Sign out</button>
+  </header>
+
+  <main id="app">
+    <section class="center" id="loading"><p class="muted">Loading…</p></section>
+
+    <!-- Login -->
+    <section class="center" id="login" hidden>
+      <div class="card login-card">
+        <div class="label">Band members only</div>
+        <h1 class="display">WHISKEY <span>PEDDLER</span></h1>
+        <form id="login-form">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
+          <button class="btn" type="submit">Email me a sign-in link</button>
+        </form>
+        <p class="muted small" id="login-msg"></p>
+      </div>
+    </section>
+
+    <!-- Calendar -->
+    <section id="view-calendar" hidden>
+      <div class="view-head">
+        <button class="icon-btn" id="prev-month" aria-label="Previous month">‹</button>
+        <h2 class="display" id="month-title"></h2>
+        <button class="icon-btn" id="next-month" aria-label="Next month">›</button>
+      </div>
+      <p class="muted small hint">Tap a date to mark yourself out. Orange = gig booked.</p>
+      <div class="weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+      <div class="grid" id="cal-grid"></div>
+      <div class="legend" id="legend"></div>
+
+      <div class="card section">
+        <div class="section-head">
+          <h3 class="display sm">Open weekends</h3>
+          <span class="muted small">Next 6 months · nobody out, no gig</span>
+        </div>
+        <div id="open-dates" class="chips"></div>
+      </div>
+    </section>
+
+    <!-- Gigs list -->
+    <section id="view-gigs" hidden>
+      <div class="view-head">
+        <h2 class="display">Gigs</h2>
+        <button class="btn sm admin-only" id="new-gig">+ Add gig</button>
+      </div>
+      <div class="seg">
+        <button class="seg-btn active" data-when="upcoming">Upcoming</button>
+        <button class="seg-btn" data-when="past">Past</button>
+      </div>
+      <div id="gig-list"></div>
+    </section>
+
+    <!-- Gig detail -->
+    <section id="view-gig" hidden>
+      <button class="link-btn back" id="back-to-gigs">‹ All gigs</button>
+      <div id="gig-detail"></div>
+    </section>
+
+    <!-- Gig form -->
+    <section id="view-gig-form" hidden>
+      <button class="link-btn back" id="cancel-gig">‹ Cancel</button>
+      <h2 class="display" id="gig-form-title">Add gig</h2>
+      <form id="gig-form" class="card form">
+        <div class="row">
+          <div><label>Date *</label><input name="gig_date" type="date" required></div>
+          <div><label>Gross pay ($)</label><input name="gross_pay" type="number" min="0" step="0.01" inputmode="decimal"></div>
+        </div>
+        <label>Venue *</label><input name="venue" required>
+        <label>City</label><input name="city" placeholder="Austin, MN">
+        <label>Address</label><input name="address">
+        <div class="row">
+          <div><label>Load-in</label><input name="load_in" placeholder="5:00 PM"></div>
+          <div><label>Set times</label><input name="set_times" placeholder="8:00–12:00"></div>
+        </div>
+        <div class="row">
+          <div><label>Contact name</label><input name="contact_name"></div>
+          <div><label>Contact phone</label><input name="contact_phone" type="tel"></div>
+        </div>
+        <label>Production</label><input name="production" placeholder="Our PA + lights / house sound">
+        <label>Set list</label>
+        <textarea name="setlist" rows="12" placeholder="One song per line. Leave a blank line between sets."></textarea>
+        <label>Notes</label><textarea name="notes" rows="3"></textarea>
+        <div class="form-actions">
+          <button class="btn" type="submit">Save gig</button>
+          <button class="btn ghost danger" type="button" id="delete-gig" hidden>Delete</button>
+        </div>
+        <p class="muted small" id="gig-form-msg"></p>
+      </form>
+    </section>
   </main>
+
+  <!-- Day sheet -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <div class="sheet" id="day-sheet" hidden>
+    <div class="sheet-handle"></div>
+    <h3 class="display sm" id="sheet-title"></h3>
+    <div id="sheet-body"></div>
+  </div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>
