@@ -446,7 +446,8 @@ function depositRow(g, c, t, who) {
 }
 
 // Quick links next to checklist steps: a pre-filled Google Calendar event, and the band's Facebook events page.
-const FB_EVENTS_URL = 'https://www.facebook.com/whiskeypeddlerband/events';
+// Meta Business Suite always acts as the band's Page (facebook.com would open as whoever's personal profile is active).
+const FB_EVENTS_URL = 'https://business.facebook.com/latest/home';
 function gigTimes(g) {
   const m = (g.set_times || '').match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
   if (!m) return null;
@@ -469,7 +470,7 @@ function gcalUrl(g) {
 }
 function quickLink(g, key) {
   if (key === 'gcal') return `<a class="mini quick-link" href="${esc(gcalUrl(g))}" target="_blank" rel="noopener">Add to Calendar ↗</a>`;
-  if (key === 'fbevent') return `<a class="mini quick-link" href="${FB_EVENTS_URL}" target="_blank" rel="noopener">Open Facebook ↗</a>`;
+  if (key === 'fbevent') return `<a class="mini quick-link" href="${FB_EVENTS_URL}" target="_blank" rel="noopener">Open Facebook (Business Suite) ↗</a>`;
   return '';
 }
 
