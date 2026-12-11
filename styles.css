@@ -214,6 +214,10 @@ textarea { resize: vertical; }
 label.upload-btn { display: inline-block; margin: 0; cursor: pointer; color: var(--black); background: var(--orange); border-color: var(--orange); }
 .upload-btns { display: flex; gap: 6px; }
 .file-row .tag { flex: 0 0 auto; }
+.pay-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 0; border-bottom: 1px solid #1d1d1d; }
+.pay-picker label.mini { margin: 0; cursor: pointer; }
+.pay-picker .cash-amt { width: 150px; margin: 0; padding: 6px 8px; }
+.pay-picker .pick-hint { flex-basis: 100%; margin: 2px 0 0; }
 .file-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1d1d1d; }
 .file-open { flex: 1; min-width: 0; text-align: left; color: var(--cream); text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

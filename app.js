@@ -513,7 +513,6 @@ function renderGig(id) {
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
   if (!isMM) {
-    document.querySelectorAll('#gig-detail .file-input').forEach((fi) => fi.addEventListener('change', () => { uploadFile(g, fi.dataset.kind, fi.files[0], fi.dataset.tag); fi.value = ''; }));
     Object.keys(FILE_KINDS).forEach((k) => loadFiles(g.id, k));
   }
 }
@@ -525,20 +524,62 @@ const MAX_MB = 25;
 // Files are named <timestamp>__<original name>; the prefix keeps names unique.
 const FILE_KINDS = {
   contract: { title: 'Contract', dir: (id) => id, accept: '.pdf,.doc,.docx,image/*', empty: 'No contract on file.', hint: ' Upload the signed copy (PDF or photo).', autoTask: 'contract' },
-  check: { title: 'Checks', dir: (id) => `${id}/checks`, accept: 'image/*,.pdf', empty: 'No check photos yet.', hint: ' Snap a photo of each check when it comes in.',
-    tags: { deposit: 'Deposit', final: 'Final' } }, // tag is stored in the file name: <timestamp>__<tag>__<name>
+  check: { title: 'Payments', dir: (id) => `${id}/checks`, accept: 'image/*,.pdf', empty: 'No payments logged yet.', hint: ' Log each check, Venmo or cash payment as it comes in.',
+    tags: { deposit: 'Deposit', final: 'Final' },
+    methods: { check: 'Check', venmo: 'Venmo', cash: 'Cash' } }, // stored in the file name: <timestamp>__<tag>__<method>__<name> (older check files have no method)
 };
 function parseName(name, k) {
   const rest = name.replace(/^\d+__/, '');
   const m = k.tags && rest.match(/^([a-z]+)__(.*)$/);
-  return m && k.tags[m[1]] ? { tag: k.tags[m[1]], label: m[2] } : { tag: null, label: rest };
+  if (!m || !k.tags[m[1]]) return { tag: null, method: null, label: rest };
+  const mm = k.methods && m[2].match(/^([a-z]+)__(.*)$/);
+  const method = mm && k.methods[mm[1]] ? mm[1] : (k.methods ? 'check' : null);
+  let label = mm && k.methods[mm[1]] ? mm[2] : m[2];
+  if (method === 'cash') { const amt = label.match(/^cash-(\d+(?:\.\d+)?)/); label = amt ? money(Number(amt[1])) : 'Cash receipt'; }
+  return { tag: k.tags[m[1]], method: method && k.methods[method], label };
 }
 function fileCard(kind) {
   const k = FILE_KINDS[kind];
+  const btns = k.methods
+    ? Object.entries(k.tags).map(([tag, text]) => `<button class="mini upload-btn" data-pick="${tag}" data-kind="${kind}">+ ${text}</button>`).join('')
+    : `<label class="mini upload-btn">Upload<input type="file" class="file-input" data-kind="${kind}" data-tag="" accept="${k.accept}" hidden></label>`;
   return `<div class="card contracts" id="${kind}-card"><div class="section-head"><h3 class="display sm">${k.title}</h3>
-    ${state.me.role === 'admin' ? `<div class="upload-btns">${(k.tags ? Object.entries(k.tags) : [['', 'Upload']]).map(([tag, text]) =>
-      `<label class="mini upload-btn">${k.tags ? '+ ' : ''}${text}<input type="file" class="file-input" data-kind="${kind}" data-tag="${tag}" accept="${k.accept}" hidden></label>`).join('')}</div>` : ''}</div>
+    ${state.me.role === 'admin' ? `<div class="upload-btns">${btns}</div>` : ''}</div>
+    ${k.methods && state.me.role === 'admin' ? `<div class="pay-picker" id="${kind}-picker" hidden></div>` : ''}
     <div id="${kind}-list"><p class="muted small">Loading…</p></div><p class="muted small" id="${kind}-msg"></p></div>`;
+}
+// Payment picker: "+ Deposit"/"+ Final" asks how it was paid. Check/Venmo open the photo picker; cash takes an amount.
+function showPicker(kind, tag, gigId) {
+  const k = FILE_KINDS[kind];
+  const box = $(`${kind}-picker`);
+  box.hidden = false;
+  box.innerHTML = `<span class="muted small">${k.tags[tag]} paid by</span>
+    ${['check', 'venmo'].map((m) => `<label class="mini">${k.methods[m]}<input type="file" class="file-input" data-kind="${kind}" data-tag="${tag}" data-method="${m}" data-gig="${gigId}" accept="${k.accept}" hidden></label>`).join('')}
+    <button class="mini" data-cash="${tag}" data-kind="${kind}" data-gig="${gigId}">Cash</button>
+    <button class="mini" data-cancel="${kind}">Cancel</button>
+    <p class="muted small pick-hint">Check: photo of the check. Venmo: screenshot of the payment.</p>`;
+}
+function showCash(kind, tag, gigId) {
+  const k = FILE_KINDS[kind];
+  const box = $(`${kind}-picker`);
+  box.innerHTML = `<span class="muted small">${k.tags[tag]} · cash</span>
+    <input type="number" class="cash-amt" inputmode="decimal" min="0" step="0.01" placeholder="Amount (optional)">
+    <button class="mini upload-btn" data-cash-save="${tag}" data-kind="${kind}" data-gig="${gigId}">Save</button>
+    <button class="mini" data-cancel="${kind}">Cancel</button>`;
+  box.querySelector('.cash-amt').focus();
+}
+// The bucket only takes images/PDFs, so a cash payment is saved as a small receipt image.
+function cashReceipt(tagLabel, amount, gig) {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 320;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0d0d0d'; x.fillRect(0, 0, 600, 320);
+  x.strokeStyle = '#E8772E'; x.lineWidth = 4; x.strokeRect(12, 12, 576, 296);
+  x.fillStyle = '#E8772E'; x.font = '800 26px "Big Shoulders Display", Impact, sans-serif'; x.fillText(`CASH ${tagLabel.toUpperCase()}`, 40, 70);
+  x.fillStyle = '#F1D09D'; x.font = '900 72px "Big Shoulders Display", Impact, sans-serif'; x.fillText(amount != null ? money(amount) : 'Amount not noted', 40, 160);
+  x.fillStyle = '#ffffff'; x.font = '20px "Helvetica Neue", Helvetica, Arial, sans-serif';
+  x.fillText(`${gig.venue || 'Gig'} · ${gig.gig_date}`, 40, 220);
+  x.fillText(`Logged by ${state.me.name || state.me.email} · ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`, 40, 260);
+  return new Promise((res) => c.toBlob((b) => res(new File([b], `cash-${amount != null ? amount : 'receipt'}.png`, { type: 'image/png' })), 'image/png'));
 }
 async function loadFiles(gigId, kind) {
   const k = FILE_KINDS[kind];
@@ -551,22 +592,24 @@ async function loadFiles(gigId, kind) {
   const files = (data || []).filter((f) => f.id); // skip folders
   const admin = state.me.role === 'admin';
   box.innerHTML = files.length ? files.map((f) => { const n = parseName(f.name, k); return `<div class="file-row">
-      ${n.tag ? `<span class="tag ok">${esc(n.tag)}</span>` : ''}<button class="file-open" data-open="${esc(dir + '/' + f.name)}" data-kind="${kind}">${esc(n.label)}</button>
+      ${n.tag ? `<span class="tag ok">${esc(n.tag)}</span>` : ''}${n.method ? `<span class="tag">${esc(n.method)}</span>` : ''}<button class="file-open" data-open="${esc(dir + '/' + f.name)}" data-kind="${kind}">${esc(n.label)}</button>
       <span class="muted small">${new Date(f.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
       ${admin ? `<button class="mini del" data-rm="${esc(dir + '/' + f.name)}" data-kind="${kind}" data-gig="${gigId}" aria-label="Delete file">×</button>` : ''}
     </div>`; }).join('')
     : `<p class="muted small">${k.empty}${admin ? k.hint : ''}</p>`;
 }
-async function uploadFile(g, kind, file, tag) {
+async function uploadFile(g, kind, file, tag, method) {
   const k = FILE_KINDS[kind];
   const msg = $(`${kind}-msg`);
   if (!file) return;
   if (file.size > MAX_MB * 1024 * 1024) { msg.textContent = `That file is over ${MAX_MB} MB.`; return; }
   const safe = file.name.replace(/[^\w.\- ]+/g, '_').slice(-120);
   msg.textContent = 'Uploading…';
-  const { error } = await sb.storage.from(BUCKET).upload(`${k.dir(g.id)}/${Date.now()}__${tag && k.tags?.[tag] ? tag + '__' : ''}${safe}`, file, { contentType: file.type || undefined });
+  const m = method && k.methods?.[method] ? method + '__' : '';
+  const { error } = await sb.storage.from(BUCKET).upload(`${k.dir(g.id)}/${Date.now()}__${tag && k.tags?.[tag] ? tag + '__' : ''}${m}${safe}`, file, { contentType: file.type || undefined });
   if (error) { msg.textContent = "Couldn't upload: " + error.message; return; }
-  msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} check uploaded.` : 'Uploaded.';
+  const picker = $(`${kind}-picker`); if (picker) { picker.hidden = true; picker.innerHTML = ''; }
+  msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} (${(k.methods?.[method] || 'check').toLowerCase()}) logged.` : 'Uploaded.';
   // A signed contract on file checks its box. (Check photos don't: a check may be the deposit.)
   if (k.autoTask && !taskDone(g.id, k.autoTask)) {
     const { data, error: tErr } = await sb.from('gig_tasks').insert({ gig_id: g.id, task: k.autoTask }).select().single();
@@ -574,7 +617,31 @@ async function uploadFile(g, kind, file, tag) {
   }
   loadFiles(g.id, kind);
 }
+$('gig-detail').addEventListener('change', (e) => {
+  const fi = e.target.closest('.file-input');
+  if (!fi || !fi.files[0]) return;
+  const g = state.gigs.find((x) => x.id === (fi.dataset.gig || location.hash.split('/')[2]));
+  if (g) uploadFile(g, fi.dataset.kind, fi.files[0], fi.dataset.tag, fi.dataset.method);
+  fi.value = '';
+});
 $('gig-detail').addEventListener('click', async (e) => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick) { showPicker(pick.dataset.kind, pick.dataset.pick, location.hash.split('/')[2]); return; }
+  const cancel = e.target.closest('[data-cancel]');
+  if (cancel) { const b = $(`${cancel.dataset.cancel}-picker`); b.hidden = true; b.innerHTML = ''; return; }
+  const cash = e.target.closest('[data-cash]');
+  if (cash) { showCash(cash.dataset.kind, cash.dataset.cash, cash.dataset.gig); return; }
+  const save = e.target.closest('[data-cash-save]');
+  if (save) {
+    const g = state.gigs.find((x) => x.id === save.dataset.gig);
+    const v = save.parentElement.querySelector('.cash-amt').value;
+    const amt = v === '' ? null : Math.round(Number(v) * 100) / 100;
+    save.disabled = true;
+    const file = await cashReceipt(FILE_KINDS[save.dataset.kind].tags[save.dataset.cashSave], amt, g);
+    await uploadFile(g, save.dataset.kind, file, save.dataset.cashSave, 'cash');
+    save.disabled = false;
+    return;
+  }
   const open = e.target.closest('[data-open]');
   if (open) {
     // Open the tab now so phone browsers don't block it, then point it at the signed link.
