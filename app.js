@@ -516,7 +516,7 @@ function renderGig(id) {
   show('view-gig');
   const c = conflictsFor(g);
   const isMM = g.act === 'mm';
-  const noTrack = isMM || !!g.archived; // no checklists, files or pay split
+  const noTrack = isMM || !!g.archived; // no checklists or pay split (archived gigs still keep contract/payment files)
   const p = g.gross_pay != null && !noTrack ? paySplit(g.gross_pay) : null;
   const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
   const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
@@ -534,7 +534,7 @@ function renderGig(id) {
     </div>
     ${g.archived ? '<p class="muted small" style="margin:0 0 14px">Archived from the booking sheets.</p>' : ''}
     ${noTrack ? '' : checklistSection(g, 'pre', 'Pre-gig checklist')}
-    ${noTrack ? '' : fileCard('contract')}
+    ${isMM ? '' : fileCard('contract')}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -544,11 +544,11 @@ function renderGig(id) {
     </table></div>` : ''}
     ${noTrack && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
     ${noTrack ? '' : checklistSection(g, 'post', 'Post-gig')}
-    ${noTrack ? '' : fileCard('check')}
+    ${isMM ? '' : fileCard('check')}
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
-  if (!noTrack) {
+  if (!isMM) {
     Object.keys(FILE_KINDS).forEach((k) => loadFiles(g.id, k));
   }
 }
@@ -656,7 +656,7 @@ async function uploadFile(g, kind, file, tag, method, amount) {
   const picker = $(`${kind}-picker`); if (picker) { picker.hidden = true; picker.innerHTML = ''; }
   msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} (${(k.methods?.[method] || 'check').toLowerCase()}) logged${amount != null ? ' · ' + money(amount) : ''}.` : 'Uploaded.';
   // A signed contract on file checks its box. (Check photos don't: a check may be the deposit.)
-  if (k.autoTask && !taskDone(g.id, k.autoTask)) {
+  if (k.autoTask && !g.archived && !taskDone(g.id, k.autoTask)) {
     const { data, error: tErr } = await sb.from('gig_tasks').insert({ gig_id: g.id, task: k.autoTask }).select().single();
     if (!tErr) { state.tasks.push(data); renderGig(g.id); return; }
   }
