@@ -63,6 +63,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tab { padding: 8px 12px; color: var(--ash); border-bottom: 2px solid transparent; }
 .tab.active { color: var(--white); border-color: var(--orange); }
 .link-btn { color: var(--ash); padding: 8px 4px; }
+.acct { display: flex; align-items: center; gap: 12px; }
+.menu-btn { display: none; }
 .link-btn:hover { color: var(--white); }
 
 main { max-width: 760px; margin: 0 auto; padding: 16px; }
@@ -296,15 +298,23 @@ label.upload-btn { display: inline-block; margin: 0; cursor: pointer; color: var
 body.is-voter .band-only { display: none !important; }
 
 @media (max-width: 520px) {
-  .topbar { gap: 6px; }
-  .tabs { order: 3; width: 100%; margin-left: 0; }
-  .tab { flex: 1; }
-  #account-link { margin-left: auto; }
+  /* Phone header: brand left; Account / Sign out stacked top right, menu button under them */
+  .topbar { gap: 6px; align-items: flex-start; flex-wrap: wrap; }
+  .brand { padding-top: 4px; }
+  .acct { margin-left: auto; flex-direction: column; align-items: flex-end; gap: 0; }
+  .acct .link-btn { padding: 2px 0; }
+  .menu-btn { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 44px; height: 40px; margin-top: 4px; padding: 0 9px; border: 1px solid var(--gunmetal); }
+  .menu-btn span { display: block; height: 2px; background: var(--white); }
+  .topbar.menu-open .menu-btn { border-color: var(--orange); }
+  body.is-voter .menu-btn { display: none; }
+  .tabs { display: none; order: 3; width: 100%; margin-left: 0; flex-direction: column; gap: 0; border-top: 1px solid var(--gunmetal); }
+  .topbar.menu-open .tabs { display: flex; }
+  .tab { text-align: left; padding: 14px 4px; font-size: 13px; border-bottom: 1px solid #1d1d1d; border-left: 2px solid transparent; }
+  .tab.active { border-bottom-color: #1d1d1d; border-left-color: var(--orange); padding-left: 10px; }
   .day { min-height: 58px; padding: 3px; }
   .day .gigtag { font-size: 9px; }
   .display { font-size: 28px; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat:first-child { grid-column: 1 / -1; }
-  .tab { padding: 8px 2px; letter-spacing: 0.04em; font-size: 11px; white-space: nowrap; }
   .vote-results { grid-template-columns: 1fr; }
 }

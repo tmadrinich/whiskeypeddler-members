@@ -51,9 +51,16 @@ function show(id) {
   const tab = id === 'view-songs' ? 'songs' : id === 'view-calendar' ? 'calendar' : id === 'view-money' ? (state.moneyView === 'fund' ? 'fund' : 'money') : (id.startsWith('view-gig') ? 'gigs' : null);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === tab));
   window.scrollTo(0, 0);
+  setMenu(false);
   document.documentElement.style.setProperty('--topbar-h', $('topbar').offsetHeight + 'px');
   if (id !== 'view-songs') stopVoteRefresh();
 }
+// Phone menu (tabs fold into a menu button under Account / Sign out)
+function setMenu(open) {
+  $('topbar').classList.toggle('menu-open', open);
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+}
+$('menu-btn').addEventListener('click', () => setMenu(!$('topbar').classList.contains('menu-open')));
 // A link to a page here (e.g. #/songs) survives the sign-in round trip.
 const NEXT_KEY = 'wpb-next';
 try { if (/^#\/[a-z]/.test(location.hash)) localStorage.setItem(NEXT_KEY, location.hash); } catch (e) {}
@@ -204,6 +211,7 @@ function route() {
 }
 window.addEventListener('hashchange', () => { if (state.me) route(); });
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  setMenu(false);
   location.hash = { gigs: '#/gigs', money: '#/payments', fund: '#/fund', songs: '#/songs' }[t.dataset.view] || '#/';
 }));
 

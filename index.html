@@ -13,20 +13,23 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1797000433">
+  <link rel="stylesheet" href="styles.css?v=1797000657">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
     <div class="brand">WHISKEY <span>PEDDLER</span><small>MEMBERS</small></div>
-    <nav class="tabs">
+    <nav class="tabs" id="tabs">
       <button class="tab band-only active" data-view="calendar">Calendar</button>
       <button class="tab band-only" data-view="gigs">Gigs</button>
       <button class="tab band-only" data-view="money">Payments</button>
       <button class="tab band-only" data-view="fund">Band Fund</button>
       <button class="tab" data-view="songs">Songs</button>
     </nav>
-    <button class="link-btn" id="account-link">Account</button>
-    <button class="link-btn" id="signout">Sign out</button>
+    <div class="acct">
+      <button class="link-btn" id="account-link">Account</button>
+      <button class="link-btn" id="signout">Sign out</button>
+      <button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="tabs"><span></span><span></span><span></span></button>
+    </div>
   </header>
 
   <main id="app">
@@ -257,6 +260,6 @@
   </div>
   <div class="toast" id="vote-toast" role="alert" hidden></div>
 
-  <script type="module" src="app.js?v=1797000433"></script>
+  <script type="module" src="app.js?v=1797000657"></script>
 </body>
 </html>
