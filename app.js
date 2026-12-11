@@ -1197,7 +1197,24 @@ $('vote-add').addEventListener('submit', async (e) => {
 });
 
 /* ---------- Contacts (table `contacts`; members read, admins edit) ---------- */
-const contacts = { loaded: false, list: [], q: '', stat: 'all', editing: null };
+const contacts = { loaded: false, list: [], q: '', stat: 'all', editing: null, sort: 'venue', dir: 1 };
+// Sortable columns: tap a header (or pick from the phone "Sort by" menu) to sort; tap again to flip. Blanks always sort last.
+const CONTACT_SORTS = {
+  venue: { label: 'Venue', key: (c) => c.venue },
+  contact: { label: 'Contact', key: (c) => c.contact_name },
+  phone: { label: 'Phone', key: (c) => c.phone },
+  email: { label: 'Email', key: (c) => c.email },
+  last: { label: 'Last played', key: (c) => lastPlayed(c) },
+  status: { label: 'Status', key: (c) => c.status ? ({ booked: '1', progress: '2', open: '3', other: '4' }[contactStat(c)] + c.status) : null },
+};
+function sortContacts(list) {
+  const { key } = CONTACT_SORTS[contacts.sort];
+  return list.slice().sort((a, b) => {
+    const x = (key(a) || '').toString().toLowerCase(), y = (key(b) || '').toString().toLowerCase();
+    if (!x !== !y) return x ? -1 : 1;
+    return contacts.dir * x.localeCompare(y, undefined, { numeric: true }) || a.venue.localeCompare(b.venue);
+  });
+}
 const CONTACT_FIELDS = [
   ['venue', 'Venue / event'], ['city', 'City, state'], ['type', 'Type'], ['contact_name', 'Contact'],
   ['phone', 'Phone'], ['email', 'Email'], ['status', 'Status (e.g. Booked 6/19/27, Not booked)'],
@@ -1245,7 +1262,7 @@ function drawContacts() {
   const counts = { all: hit.length, booked: 0, progress: 0, open: 0 };
   hit.forEach((c) => { const s = contactStat(c); if (counts[s] != null) counts[s]++; });
   document.querySelectorAll('[data-cstat]').forEach((b) => { b.classList.toggle('active', b.dataset.cstat === contacts.stat); b.querySelector('span').textContent = counts[b.dataset.cstat]; });
-  const list = contacts.stat === 'all' ? hit : hit.filter((c) => contactStat(c) === contacts.stat);
+  const list = sortContacts(contacts.stat === 'all' ? hit : hit.filter((c) => contactStat(c) === contacts.stat));
   $('contact-new').innerHTML = admin && contacts.editing === 'new' ? contactForm(null) : '';
   const rows = list.map((c) => {
     if (admin && contacts.editing === c.id) return `<div class="ct-edit">${contactForm(c)}</div>`;
@@ -1261,13 +1278,23 @@ function drawContacts() {
       <div class="ct-last">${(() => { const lp = lastPlayed(c); return lp ? `<span class="ct-mlabel">Last played </span>${parseYmd(lp).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })}` : ''; })()}</div>
       <div class="ct-status">${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
     </div>`; }).join('');
-  $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow"><div>Venue</div><div>Contact</div><div>Phone</div><div>Email</div><div>Last played</div><div class="ct-status">Status</div></div>${rows}</div>`
+  $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow">${Object.entries(CONTACT_SORTS).map(([k, o]) => `<button class="ct-sort${k === 'status' ? ' ct-status' : ''}${contacts.sort === k ? ' on' : ''}" data-csort="${k}">${o.label}<span class="arrow">${contacts.sort === k ? (contacts.dir > 0 ? '▲' : '▼') : ''}</span></button>`).join('')}</div>${rows}</div>`
     : `<div class="empty">No contacts here.</div>`;
 }
 $('contact-search').addEventListener('input', (e) => { contacts.q = e.target.value; drawContacts(); });
+function setContactSort(k, dir) {
+  if (dir) { contacts.sort = k; contacts.dir = dir; }
+  else if (contacts.sort === k) contacts.dir = -contacts.dir;
+  else { contacts.sort = k; contacts.dir = k === 'last' ? -1 : 1; } // Last played starts newest-first
+  $('contact-sort').value = `${contacts.sort}:${contacts.dir}`;
+  drawContacts();
+}
+$('contact-sort').addEventListener('change', (e) => { const [k, d] = e.target.value.split(':'); setContactSort(k, Number(d)); });
 document.querySelectorAll('[data-cstat]').forEach((b) => b.addEventListener('click', () => { contacts.stat = b.dataset.cstat; drawContacts(); }));
 $('new-contact').addEventListener('click', () => { contacts.editing = 'new'; drawContacts(); window.scrollTo(0, 0); });
 $('view-contacts').addEventListener('click', async (e) => {
+  const so = e.target.closest('[data-csort]');
+  if (so) { setContactSort(so.dataset.csort); return; }
   const ed = e.target.closest('[data-c-edit]');
   if (ed && !e.target.closest('a')) { contacts.editing = ed.dataset.cEdit; drawContacts(); return; }
   if (e.target.closest('[data-c-cancel]')) { contacts.editing = null; drawContacts(); return; }
