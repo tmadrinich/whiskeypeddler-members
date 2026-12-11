@@ -404,8 +404,18 @@ function checklistSection(g, phase, title) {
   return `<div class="card checklist"><div class="section-head"><h3 class="display sm">${title}</h3><span class="status-tag ${complete ? 'done' : ''}">${complete ? 'Complete' : `${done}/${req.length}`}</span></div>
     ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
     ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
+      if (c.key === 'deposit') return depositRow(g, c, t, who);
       return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
   </div>`;
+}
+
+// Deposit row: pick Received or Waived (and switch/undo later) instead of a plain checkbox.
+function depositRow(g, c, t, who) {
+  const v = t && (t.value || 'received');
+  const b = (act, text) => `<button class="mini" data-dep="${act}" data-gig="${g.id}">${text}</button>`;
+  const actions = !t ? b('received', 'Received') + b('waived', 'Waived')
+    : (v === 'waived' ? b('received', 'Mark received') : b('waived', 'Mark waived')) + b('clear', 'Undo');
+  return `<div class="check-row dep-row ${t ? 'checked' : ''}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>Deposit received or waived</span>${t ? `<span class="muted small">${esc(VALUE_LABEL[v])} · ${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span><span class="dep-actions">${actions}</span></div>`;
 }
 
 /* ---------- Gigs ---------- */
@@ -723,6 +733,21 @@ $('delete-gig').addEventListener('click', async () => {
 });
 
 $('gig-detail').addEventListener('click', async (e) => {
+  const dep = e.target.closest('[data-dep]');
+  if (dep) {
+    const { dep: act, gig } = dep.dataset;
+    dep.disabled = true;
+    if (act === 'clear') {
+      const { error } = await sb.from('gig_tasks').delete().eq('gig_id', gig).eq('task', 'deposit');
+      if (!error) state.tasks = state.tasks.filter((t) => !(t.gig_id === gig && t.task === 'deposit'));
+    } else {
+      const { data, error } = await sb.from('gig_tasks').upsert({ gig_id: gig, task: 'deposit', value: act, done_by: state.me.email, done_at: new Date().toISOString() }).select().single();
+      if (!error) { state.tasks = state.tasks.filter((t) => !(t.gig_id === gig && t.task === 'deposit')); state.tasks.push(data); }
+      else console.error(error);
+    }
+    renderGig(gig);
+    return;
+  }
   const row = e.target.closest('[data-task]');
   if (!row) return;
   const { task, gig } = row.dataset;
