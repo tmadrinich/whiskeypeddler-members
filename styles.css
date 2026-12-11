@@ -335,19 +335,29 @@ body.is-voter .band-only { display: none !important; }
 .year-head { color: var(--cream); margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--gunmetal); }
 #gig-list > .year-head:first-child { margin-top: 4px; }
 
-/* Contacts */
+/* Contacts: compact phone-book table */
 .contact-search { width: 100%; margin: 0 0 12px; }
-.card.contact { margin-bottom: 10px; padding: 16px; }
-.contact-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
-.contact-head .venue { font-weight: 500; font-size: 16px; }
-.contact-head .tag { flex: 0 0 auto; }
-.contact-line { margin-top: 4px; word-break: break-word; }
-.contact-notes { margin-top: 8px; color: var(--cream); }
-.contact-missing { margin-top: 6px; color: var(--orange); }
-.contact-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
-.contact-foot .mini { margin-left: auto; }
-.contact-form { margin-bottom: 12px; }
-.contact-form label { display: block; }
-.inline-check { display: flex !important; align-items: center; gap: 8px; margin: 6px 0; }
-.inline-check input { width: auto; margin: 0; }
+.ct-table { border: 1px solid var(--gunmetal); background: var(--back-room); }
+.ct-row { display: grid; grid-template-columns: 2fr 1.4fr 1.1fr 1.8fr auto; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid #1d1d1d; font-size: 14px; }
+.ct-row:last-child { border-bottom: 0; }
+.ct-row.editable { cursor: pointer; }
+.ct-row.editable:hover { background: #161616; }
+.ct-headrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ash); background: var(--cellar); }
+.ct-venue .venue { font-weight: 500; }
+.ct-venue, .ct-name, .ct-phone, .ct-email { min-width: 0; overflow-wrap: anywhere; }
+.ct-status { justify-self: end; }
+.ct-status .tag { white-space: nowrap; }
+.ct-edit { padding: 10px; border-bottom: 1px solid #1d1d1d; }
+.ct-edit .contact-form { margin: 0; }
+.contact-form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 14px; }
+.contact-form-grid label { display: block; }
 .link-btn.danger { color: var(--orange); margin-left: auto; }
+.contact-form { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .ct-headrow { display: none; }
+  .ct-row { grid-template-columns: 1fr auto; grid-template-areas: "venue status" "name name" "phone phone" "email email"; gap: 2px 10px; }
+  .ct-venue { grid-area: venue; } .ct-status { grid-area: status; align-self: start; }
+  .ct-name { grid-area: name; } .ct-phone { grid-area: phone; } .ct-email { grid-area: email; }
+  .ct-name:empty, .ct-phone:empty, .ct-email:empty { display: none; }
+  .contact-form-grid { grid-template-columns: 1fr; }
+}

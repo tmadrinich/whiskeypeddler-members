@@ -1199,9 +1199,8 @@ $('vote-add').addEventListener('submit', async (e) => {
 /* ---------- Contacts (table `contacts`; members read, admins edit) ---------- */
 const contacts = { loaded: false, list: [], q: '', stat: 'all', editing: null };
 const CONTACT_FIELDS = [
-  ['venue', 'Venue / event'], ['city', 'City, state'], ['type', 'Type'], ['status', 'Status (e.g. Booked 6/19/27, Not booked)'],
-  ['contact_name', 'Contact'], ['phone', 'Phone'], ['email', 'Email'], ['years_played', 'Years played'], ['dates_played', 'Dates played'],
-  ['notes', 'Notes'], ['missing_info', 'Missing info'],
+  ['venue', 'Venue / event'], ['city', 'City, state'], ['type', 'Type'], ['contact_name', 'Contact'],
+  ['phone', 'Phone'], ['email', 'Email'], ['status', 'Status (e.g. Booked 6/19/27, Not booked)'],
 ];
 const contactStat = (c) => { const s = (c.status || '').toLowerCase();
   return s.startsWith('booked') ? 'booked' : s.startsWith('not booked') ? 'open' : /tentative|contract sent|pending/.test(s) ? 'progress' : 'other'; };
@@ -1218,11 +1217,7 @@ function contactForm(c) {
   const v = (k) => esc(c && c[k] != null ? c[k] : '');
   return `<form class="card form contact-form" data-id="${c ? c.id : ''}">
     <h3 class="display sm">${c ? 'Edit contact' : 'Add contact'}</h3>
-    ${CONTACT_FIELDS.map(([k, label]) => `<label>${label}${k === 'notes'
-      ? `<textarea name="${k}" rows="2">${v(k)}</textarea>`
-      : `<input name="${k}" value="${v(k)}"${k === 'venue' ? ' required' : ''}>`}</label>`).join('')}
-    <label class="inline-check"><input type="checkbox" name="send_ecard" ${c && c.send_ecard ? 'checked' : ''}> Send e-card</label>
-    <label class="inline-check"><input type="checkbox" name="ecard_sent" ${c && c.ecard_sent ? 'checked' : ''}> E-card sent</label>
+    <div class="contact-form-grid">${CONTACT_FIELDS.map(([k, label]) => `<label>${label}<input name="${k}" value="${v(k)}"${k === 'venue' ? ' required' : ''}></label>`).join('')}</div>
     <div class="form-actions"><button class="btn sm" type="submit">Save</button><button class="link-btn" type="button" data-c-cancel>Cancel</button>
       ${c ? `<button class="link-btn danger" type="button" data-c-del="${c.id}">Delete</button>` : ''}</div>
     <p class="muted small c-msg"></p>
@@ -1231,37 +1226,34 @@ function contactForm(c) {
 function drawContacts() {
   const admin = state.me.role === 'admin';
   const q = contacts.q.trim().toLowerCase();
-  const hit = contacts.list.filter((c) => !q || [c.venue, c.city, c.type, c.contact_name, c.email, c.phone, c.notes, c.status].some((x) => (x || '').toLowerCase().includes(q)));
+  const hit = contacts.list.filter((c) => !q || [c.venue, c.city, c.type, c.contact_name, c.email, c.phone, c.status].some((x) => (x || '').toLowerCase().includes(q)));
   const counts = { all: hit.length, booked: 0, progress: 0, open: 0 };
   hit.forEach((c) => { const s = contactStat(c); if (counts[s] != null) counts[s]++; });
   document.querySelectorAll('[data-cstat]').forEach((b) => { b.classList.toggle('active', b.dataset.cstat === contacts.stat); b.querySelector('span').textContent = counts[b.dataset.cstat]; });
   const list = contacts.stat === 'all' ? hit : hit.filter((c) => contactStat(c) === contacts.stat);
   $('contact-new').innerHTML = admin && contacts.editing === 'new' ? contactForm(null) : '';
-  $('contact-list').innerHTML = list.length ? list.map((c) => {
-    if (admin && contacts.editing === c.id) return contactForm(c);
+  const rows = list.map((c) => {
+    if (admin && contacts.editing === c.id) return `<div class="ct-edit">${contactForm(c)}</div>`;
     const st = contactStat(c);
     const phones = (c.phone || '').match(/\d{3}[-. ]?\d{3}[-. ]?\d{4}/g) || [];
     const emails = (c.email || '').split(/[;,]\s*/).filter(Boolean);
-    return `<div class="card contact">
-      <div class="contact-head"><div><div class="venue">${esc(c.venue)}</div><div class="muted small">${[c.city, c.type].filter(Boolean).map(esc).join(' · ')}</div></div>
-        ${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
-      ${c.contact_name ? `<div class="contact-line">${esc(c.contact_name)}</div>` : ''}
-      ${phones.length || emails.length ? `<div class="contact-line">${[...phones.map((p) => `<a href="tel:${p.replace(/\D/g, '')}">${esc(p)}</a>`), ...emails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`)].join(' · ')}</div>` : ''}
-      ${c.phone && !phones.length ? `<div class="muted small">${esc(c.phone)}</div>` : ''}
-      ${c.phone && phones.length && /[a-z]/i.test(c.phone) ? `<div class="muted small">${esc(c.phone)}</div>` : ''}
-      ${c.years_played || c.dates_played ? `<div class="muted small">Played: ${esc([c.years_played, c.dates_played].filter(Boolean).join(' — '))}</div>` : ''}
-      ${c.notes ? `<div class="small contact-notes">${esc(c.notes)}</div>` : ''}
-      ${c.missing_info ? `<div class="small contact-missing">Missing: ${esc(c.missing_info)}</div>` : ''}
-      <div class="contact-foot">${c.send_ecard ? `<span class="tag ${c.ecard_sent ? 'ok' : ''}">${c.ecard_sent ? 'E-card sent' : 'E-card to send'}</span>` : ''}
-        ${admin ? `<button class="mini" data-c-edit="${c.id}">Edit</button>` : ''}</div>
-    </div>`; }).join('') : `<div class="empty">No contacts here.</div>`;
+    const phoneHtml = phones.length ? phones.map((p) => `<a href="tel:${p.replace(/\D/g, '')}">${esc(p)}</a>`).join('<br>') : esc(c.phone || '');
+    return `<div class="ct-row${admin ? ' editable' : ''}" ${admin ? `data-c-edit="${c.id}"` : ''}>
+      <div class="ct-venue"><div class="venue">${esc(c.venue)}</div><div class="muted small">${[c.city, c.type].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="ct-name">${esc(c.contact_name || '')}</div>
+      <div class="ct-phone">${phoneHtml}</div>
+      <div class="ct-email">${emails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join('<br>')}</div>
+      <div class="ct-status">${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
+    </div>`; }).join('');
+  $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow"><div>Venue</div><div>Contact</div><div>Phone</div><div>Email</div><div>Status</div></div>${rows}</div>`
+    : `<div class="empty">No contacts here.</div>`;
 }
 $('contact-search').addEventListener('input', (e) => { contacts.q = e.target.value; drawContacts(); });
 document.querySelectorAll('[data-cstat]').forEach((b) => b.addEventListener('click', () => { contacts.stat = b.dataset.cstat; drawContacts(); }));
 $('new-contact').addEventListener('click', () => { contacts.editing = 'new'; drawContacts(); window.scrollTo(0, 0); });
 $('view-contacts').addEventListener('click', async (e) => {
   const ed = e.target.closest('[data-c-edit]');
-  if (ed) { contacts.editing = ed.dataset.cEdit; drawContacts(); return; }
+  if (ed && !e.target.closest('a')) { contacts.editing = ed.dataset.cEdit; drawContacts(); return; }
   if (e.target.closest('[data-c-cancel]')) { contacts.editing = null; drawContacts(); return; }
   const del = e.target.closest('[data-c-del]');
   if (del) {
@@ -1277,7 +1269,6 @@ $('view-contacts').addEventListener('submit', async (e) => {
   e.preventDefault();
   const row = { updated_at: new Date().toISOString() };
   CONTACT_FIELDS.forEach(([k]) => { const v = f.elements[k].value.trim(); row[k] = v === '' ? null : v; });
-  row.send_ecard = f.elements.send_ecard.checked; row.ecard_sent = f.elements.ecard_sent.checked;
   f.querySelector('.c-msg').textContent = 'Saving…';
   const id = f.dataset.id;
   const { data, error } = id ? await sb.from('contacts').update(row).eq('id', id).select().single() : await sb.from('contacts').insert(row).select().single();
