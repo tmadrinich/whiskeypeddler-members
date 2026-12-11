@@ -420,8 +420,11 @@ function checklistSection(g, phase, title) {
       if (c.key === 'deposit') return depositRow(g, c, t, who);
       if (notDueYet(g, c)) return `<button class="check-row later" data-task="${c.key}" data-gig="${g.id}"><span class="box">–</span><span class="ct"><span>${esc(c.label)}</span><span class="muted small">Starts ${new Date(fbStart(g) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></span></button>`;
       return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${t.value ? esc(VALUE_LABEL[t.value]) + ' · ' : ''}${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
-    ${extras.map((x) => { const who = x.by && memberByEmail(x.by);
-      return `<div class="extra-wrap"><button class="check-row ${x.done ? 'checked' : ''}" data-extra="${esc(x.id)}" data-gig="${g.id}" ${admin ? '' : 'disabled'}><span class="box">${x.done ? '✓' : ''}</span><span class="ct"><span>${esc(x.label)}</span>${x.done ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>${admin ? `<button class="mini del" data-extra-rm="${esc(x.id)}" data-gig="${g.id}" aria-label="Remove item">×</button>` : ''}</div>`; }).join('')}
+    ${extras.map((x) => { const who = x.by && memberByEmail(x.by); const adder = x.added_by && memberByEmail(x.added_by);
+      const day = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const added = x.added_by ? `Added by ${esc(adder ? adder.name : 'Someone')} · ${day(x.added_at)}` : '';
+      const sub = x.done ? `${esc(who ? who.name : 'Someone')} · ${day(x.at)}${added ? ' · ' + added.charAt(0).toLowerCase() + added.slice(1) : ''}` : added;
+      return `<div class="extra-wrap"><button class="check-row ${x.done ? 'checked' : ''}" data-extra="${esc(x.id)}" data-gig="${g.id}" ${admin ? '' : 'disabled'}><span class="box">${x.done ? '✓' : ''}</span><span class="ct"><span>${esc(x.label)}</span>${sub ? `<span class="muted small">${sub}</span>` : ''}</span></button>${admin ? `<button class="mini del" data-extra-rm="${esc(x.id)}" data-gig="${g.id}" aria-label="Remove item">×</button>` : ''}</div>`; }).join('')}
     ${phase === 'pre' && admin ? `<form class="extra-add" data-gig="${g.id}"><input type="text" maxlength="120" placeholder="Add an item, e.g. Get insurance" aria-label="New checklist item"><button class="mini" type="submit">Add</button></form>` : ''}
   </div>`;
 }
@@ -749,7 +752,7 @@ $('delete-gig').addEventListener('click', async () => {
   location.hash = '#/gigs';
 });
 
-// Custom pre-gig items live on the gig row (gigs.extra_tasks: [{id, label, done, by, at}]); admins edit them.
+// Custom pre-gig items live on the gig row (gigs.extra_tasks: [{id, label, done, by, at, added_by, added_at}]); admins edit them.
 async function saveExtras(gigId, list) {
   const { data, error } = await sb.from('gigs').update({ extra_tasks: list }).eq('id', gigId).select().single();
   if (error) { console.error(error); $('gig-detail').insertAdjacentHTML('afterbegin', `<p class="alert">Couldn't save: ${esc(error.message)}</p>`); return; }
@@ -764,7 +767,7 @@ $('gig-detail').addEventListener('submit', (e) => {
   if (!label) return;
   const g = state.gigs.find((x) => x.id === f.dataset.gig);
   f.querySelector('button').disabled = true;
-  saveExtras(g.id, [...(g.extra_tasks || []), { id: Date.now().toString(36), label, done: false }]);
+  saveExtras(g.id, [...(g.extra_tasks || []), { id: Date.now().toString(36), label, done: false, added_by: state.me.email, added_at: new Date().toISOString() }]);
 });
 $('gig-detail').addEventListener('click', async (e) => {
   const ex = e.target.closest('[data-extra]');
@@ -772,7 +775,7 @@ $('gig-detail').addEventListener('click', async (e) => {
     const g = state.gigs.find((x) => x.id === ex.dataset.gig);
     ex.disabled = true;
     saveExtras(g.id, (g.extra_tasks || []).map((x) => (x.id !== ex.dataset.extra ? x
-      : x.done ? { id: x.id, label: x.label, done: false } : { ...x, done: true, by: state.me.email, at: new Date().toISOString() })));
+      : x.done ? { ...x, done: false, by: null, at: null } : { ...x, done: true, by: state.me.email, at: new Date().toISOString() })));
     return;
   }
   const exRm = e.target.closest('[data-extra-rm]');
