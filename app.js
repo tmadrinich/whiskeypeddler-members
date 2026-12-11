@@ -39,7 +39,7 @@ const state = {
 
 // Song vote state (see Song vote section)
 const vote = {
-  loaded: false, songs: [], votes: [], tab: 'rock', busy: new Set(), timer: null,
+  loaded: false, songs: [], votes: [], voters: [], as: null, tab: 'rock', busy: new Set(), timer: null,
   settings: { votes_per_genre: 30, cutoff: 4, voting_open: true },
 };
 
@@ -398,7 +398,7 @@ function renderGigs() {
   const tracked = base.filter((g) => g.act !== 'mm'); // Matt Mueller shows are info only
   const counts = { all: base.length, pending: tracked.filter((g) => !progress(g).complete).length };
   counts.complete = tracked.length - counts.pending;
-  document.querySelectorAll('.pill-btn').forEach((b) => {
+  document.querySelectorAll('.pill-btn[data-status]').forEach((b) => {
     b.classList.toggle('active', b.dataset.status === state.status);
     b.querySelector('span').textContent = counts[b.dataset.status];
   });
@@ -799,18 +799,29 @@ $('fund-list').addEventListener('click', async (e) => {
    The server stamps who voted and who added a song from the login, enforces the
    per-genre budget and the open/closed switch (vote_settings). */
 const VOTE_REFRESH_MS = 20000;
+const VOTE_AS_KEY = 'wpb-vote-as';
+const myVoters = () => vote.voters.filter((v) => v.login_email === state.me.email).map((v) => v.name);
 
 async function loadVotes() {
-  const [s, v, st] = await Promise.all([
+  const [s, v, st, vv] = await Promise.all([
     sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at'),
-    sb.from('votes').select('song_id, voter_email').limit(5000),
+    sb.from('votes').select('song_id, voter').limit(5000),
     sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open').eq('id', 1).maybeSingle(),
+    sb.from('vote_voters').select('name, login_email, sort').order('sort'),
   ]);
-  const err = s.error || v.error || st.error;
+  const err = s.error || v.error || st.error || vv.error;
   if (err) throw err;
   vote.songs = s.data;
   vote.votes = v.data;
   if (st.data) vote.settings = st.data;
+  vote.voters = vv.data;
+  // Who this login votes for: themselves, plus anyone they vote for (Matt -> Marti, Kory -> Audrey).
+  const mine = myVoters();
+  if (!mine.includes(vote.as)) {
+    let saved = null;
+    try { saved = localStorage.getItem(VOTE_AS_KEY); } catch (e) {}
+    vote.as = mine.includes(saved) ? saved : (mine.includes(state.me.name) ? state.me.name : mine[0] || null);
+  }
   vote.loaded = true;
 }
 
@@ -818,10 +829,10 @@ const vSortKey = (s) => s.title.toLowerCase().replace(/^[^a-z0-9]+/, '').replace
 const vByTitle = (a, b) => vSortKey(a).localeCompare(vSortKey(b));
 const vNorm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 const vCount = (id) => vote.votes.filter((v) => v.song_id === id).length;
-const iVoted = (id) => vote.votes.some((v) => v.song_id === id && v.voter_email === state.me.email);
+const iVoted = (id) => vote.votes.some((v) => v.song_id === id && v.voter === vote.as);
 const vGenre = (id) => (vote.songs.find((s) => s.id === id) || {}).genre;
 const votesLeft = (g) => vote.settings.votes_per_genre -
-  vote.votes.filter((v) => v.voter_email === state.me.email && vGenre(v.song_id) === g).length;
+  vote.votes.filter((v) => v.voter === vote.as && vGenre(v.song_id) === g).length;
 
 function stopVoteRefresh() { clearInterval(vote.timer); vote.timer = null; }
 
@@ -833,6 +844,7 @@ async function renderSongs() {
     try { await loadVotes(); }
     catch (err) { console.error(err); $('vote-status').textContent = "Couldn't load the song list. Refresh to try again."; return; }
   }
+  if (!vote.as) { $('vote-status').textContent = "You're not on the voter list yet. Ask Taylor."; return; }
   $('vote-status').hidden = true;
   $('vote-main').hidden = false;
   drawVote();
@@ -847,6 +859,10 @@ async function refreshVotes() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.me && !$('view-songs').hidden) refreshVotes(); });
 
 function drawVote() {
+  const mine = myVoters();
+  $('vote-as').hidden = mine.length < 2;
+  $('vote-as').innerHTML = '<span class="k">Voting as</span>' + mine.map((n) =>
+    `<button type="button" class="pill-btn vote-as-btn${n === vote.as ? ' active' : ''}" data-as="${esc(n)}">${esc(n)}</button>`).join('');
   $('vote-budget-text').textContent = vote.settings.votes_per_genre;
   $('vote-cutoff-text').textContent = vote.settings.cutoff;
   $('left-rock').textContent = votesLeft('rock');
@@ -912,16 +928,16 @@ async function toggleVote(id) {
   const voted = iVoted(id);
   if (!voted && votesLeft(s.genre) <= 0) { voteToast(`Out of ${s.genre} votes. Take one back first.`); return; }
   vote.busy.add(id);
-  const me = state.me.email;
-  if (voted) vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter_email === me));
-  else vote.votes.push({ song_id: id, voter_email: me });
+  const me = vote.as;
+  if (voted) vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter === me));
+  else vote.votes.push({ song_id: id, voter: me });
   drawVote();
   const { error } = voted
-    ? await sb.from('votes').delete().eq('song_id', id).eq('voter_email', me)
-    : await sb.from('votes').insert({ song_id: id });
+    ? await sb.from('votes').delete().eq('song_id', id).eq('voter', me)
+    : await sb.from('votes').insert({ song_id: id, voter: me });
   if (error) {
-    if (voted) vote.votes.push({ song_id: id, voter_email: me });
-    else vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter_email === me));
+    if (voted) vote.votes.push({ song_id: id, voter: me });
+    else vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter === me));
     voteToast(error.message);
   }
   vote.busy.delete(id);
@@ -942,6 +958,13 @@ function voteToast(text) {
 }));
 document.querySelectorAll('[data-vtab]').forEach((b) => b.addEventListener('click', () => { vote.tab = b.dataset.vtab; drawVote(); }));
 $('vote-search').addEventListener('input', drawSongList);
+$('vote-as').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-as]');
+  if (!b) return;
+  vote.as = b.dataset.as;
+  try { localStorage.setItem(VOTE_AS_KEY, vote.as); } catch (e2) {}
+  drawVote();
+});
 $('vote-mine').addEventListener('change', drawSongList);
 
 $('vote-open-btn').addEventListener('click', async () => {
