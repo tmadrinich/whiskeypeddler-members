@@ -210,6 +210,8 @@ textarea { resize: vertical; }
 .stat { background: var(--back-room); border: 1px solid var(--gunmetal); padding: 12px; }
 .stat .k { font-size: 10px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ash); }
 .stat .v { font-family: var(--display); font-weight: 800; font-size: 24px; color: var(--cream); margin-top: 4px; }
+.stat .v.negv { color: #ff9a80; }
+.alert.owed { grid-column: 1 / -1; margin-bottom: 0; }
 .stat .v.sm { font-size: 16px; }
 .stat .s { font-size: 11px; color: var(--ash); }
 .pay-row { margin-bottom: 8px; padding: 14px; }

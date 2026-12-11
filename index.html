@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1796969128">
+  <link rel="stylesheet" href="styles.css?v=1796969257">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -116,6 +116,11 @@
             <button type="button" class="seg-btn fund-dir active" data-dir="out">Money out</button>
             <button type="button" class="seg-btn fund-dir" data-dir="in">Money in</button>
           </div>
+          <div id="paid-by-wrap">
+            <label>Paid by</label>
+            <select name="owed_to" id="owed-to"><option value="">Band fund</option></select>
+            <p class="muted small" style="margin-top:6px">Pick a person if they paid out of pocket. They're paid back as the fund recovers.</p>
+          </div>
           <button class="btn" type="submit">Add to register</button>
           <p class="muted small" id="fund-msg"></p>
         </form>
@@ -186,6 +191,6 @@
     <div id="sheet-body"></div>
   </div>
 
-  <script type="module" src="app.js?v=1796969128"></script>
+  <script type="module" src="app.js?v=1796969257"></script>
 </body>
 </html>

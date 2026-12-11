@@ -632,8 +632,15 @@ function renderFund() {
   const ins = rows.filter((r) => r.amount > 0).reduce((a, r) => a + r.amount, 0);
   const outs = rows.filter((r) => r.amount < 0).reduce((a, r) => a + r.amount, 0);
   const upcoming = moneyGigs().filter((g) => !taskDone(g.id, 'paid') && g.gross_pay != null).reduce((a, g) => a + paySplit(g.gross_pay).fund, 0);
+  // Out-of-pocket spending is paid back as the fund recovers: anyone owed is repaid before the balance goes positive.
+  const owedTotals = {};
+  state.fund.filter((f) => f.owed_to).forEach((f) => { owedTotals[f.owed_to] = (owedTotals[f.owed_to] || 0) + Math.abs(Number(f.amount)); });
+  const owedSum = Object.values(owedTotals).reduce((a, b) => a + b, 0);
+  const stillOwed = Math.min(owedSum, Math.max(0, -bal));
+  const owedNames = Object.keys(owedTotals).map((e) => (memberByEmail(e) || {}).name || e).join(' & ');
   $('fund-stats').innerHTML = `
-    <div class="stat"><div class="k">Balance</div><div class="v">${money(bal)}</div><div class="s">right now</div></div>
+    ${stillOwed > 0 ? `<div class="alert owed">Recouping: <b>${esc(owedNames)}</b> is owed <b>${money(stillOwed)}</b>. Gig fund shares go to paying that back until the balance is positive.</div>` : ''}
+    <div class="stat"><div class="k">Balance</div><div class="v${bal < 0 ? ' negv' : ''}">${bal < 0 ? '−' : ''}${money(Math.abs(bal))}</div><div class="s">${bal < 0 ? 'recouping' : 'right now'}</div></div>
     <div class="stat"><div class="k">In / out</div><div class="v sm">+${money(ins)} / −${money(Math.abs(outs))}</div><div class="s">all time</div></div>
     <div class="stat"><div class="k">Coming in</div><div class="v">${money(upcoming)}</div><div class="s">from booked gigs</div></div>`;
   const admin = state.me.role === 'admin';
@@ -642,25 +649,30 @@ function renderFund() {
     return `<tr><td>${MONTHS[d.getMonth()]} ${d.getDate()}, ${String(d.getFullYear()).slice(2)}</td>
       <td>${r.auto ? `<a href="#/gig/${r.gig_id}">${esc(r.description)}</a>` : esc(r.description)}${!r.auto && admin ? ` <button class="mini del" data-del="${r.id}" aria-label="Delete entry">×</button>` : ''}</td>
       <td class="${r.amount < 0 ? 'neg' : 'pos'}">${r.amount < 0 ? '−' : '+'}${money(Math.abs(r.amount))}</td>
-      <td>${money(r.balance)}</td></tr>`;
+      <td class="${r.balance < 0 ? 'neg' : ''}">${r.balance < 0 ? '−' : ''}${money(Math.abs(r.balance))}</td></tr>`;
   }).join('')}</tbody></table>` : '<div class="empty">No entries yet. Add a starting balance to begin.</div>';
   const f = $('fund-form');
+  const sel = $('owed-to');
+  if (sel.options.length === 1) state.members.forEach((m) => sel.insertAdjacentHTML('beforeend', `<option value="${esc(m.email)}">${esc(m.name)} (out of pocket)</option>`));
+  $('paid-by-wrap').hidden = state.fundDir !== 'out';
   if (!f.elements.entry_date.value) f.elements.entry_date.value = ymd(new Date());
 }
 document.querySelectorAll('.fund-dir').forEach((b) => b.addEventListener('click', () => {
   state.fundDir = b.dataset.dir;
   document.querySelectorAll('.fund-dir').forEach((x) => x.classList.toggle('active', x === b));
+  $('paid-by-wrap').hidden = state.fundDir !== 'out';
 }));
 $('fund-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const amt = Math.abs(Number(f.elements.amount.value));
-  const row = { entry_date: f.elements.entry_date.value, description: f.elements.description.value.trim(), amount: state.fundDir === 'out' ? -amt : amt };
+  const row = { entry_date: f.elements.entry_date.value, description: f.elements.description.value.trim(), amount: state.fundDir === 'out' ? -amt : amt,
+    owed_to: state.fundDir === 'out' && f.elements.owed_to.value ? f.elements.owed_to.value : null };
   $('fund-msg').textContent = 'Saving…';
   const { data, error } = await sb.from('fund_entries').insert(row).select().single();
   if (error) { $('fund-msg').textContent = "Couldn't save: " + error.message; return; }
   state.fund.push(data);
-  f.elements.amount.value = ''; f.elements.description.value = '';
+  f.elements.amount.value = ''; f.elements.description.value = ''; f.elements.owed_to.value = '';
   $('fund-msg').textContent = 'Added.';
   renderFund();
 });
