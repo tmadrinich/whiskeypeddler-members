@@ -65,6 +65,21 @@ $('menu-btn').addEventListener('click', () => setMenu(!$('topbar').classList.con
 const NEXT_KEY = 'wpb-next';
 try { if (/^#\/[a-z]/.test(location.hash)) localStorage.setItem(NEXT_KEY, location.hash); } catch (e) {}
 
+/* ---------- Updates ----------
+   Phones (and the home-screen shortcut) can reuse a saved copy of this page for ~10 min.
+   Ask the server for the current build; if it's newer, load it from a fresh URL. */
+async function checkForUpdate() {
+  try {
+    const mine = document.querySelector('meta[name="build"]').content;
+    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const { v } = await res.json();
+    const tried = new URLSearchParams(location.search).get('v');
+    if (v && v !== mine && v !== tried) location.replace(location.pathname + '?v=' + v + location.hash);
+  } catch (e) { /* offline: keep going */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+
 /* ---------- Auth ---------- */
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -174,6 +189,7 @@ async function boot(session) {
   state.fund = f.data;
   document.body.classList.toggle('is-admin', state.me.role === 'admin');
   document.body.classList.toggle('is-voter', state.me.role === 'voter');
+  checkForUpdate();
   try {
     const next = localStorage.getItem(NEXT_KEY);
     localStorage.removeItem(NEXT_KEY);
