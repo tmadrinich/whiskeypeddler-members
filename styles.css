@@ -176,6 +176,7 @@ textarea { resize: vertical; }
 .set h4 { font-family: var(--display); font-weight: 800; font-size: 18px; color: var(--cream); text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: 6px; }
 .set ol { padding-left: 26px; }
 .set li { padding: 3px 0; border-bottom: 1px solid #1d1d1d; }
+.pay { margin-bottom: 14px; }
 .pay table { width: 100%; border-collapse: collapse; }
 .pay td { padding: 7px 0; border-bottom: 1px solid var(--gunmetal); }
 .pay td:last-child { text-align: right; font-variant-numeric: tabular-nums; }

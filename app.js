@@ -328,20 +328,32 @@ function alertErr(error) { console.error(error); $('sheet-body').insertAdjacentH
 
 /* ---------- Gig checklist ---------- */
 const CHECKLIST = [
-  { key: 'contract', label: 'Contract signed' },
-  { key: 'deposit', label: 'Deposit received (or waived)' },
-  { key: 'w9', label: 'W9 sent', optional: true },
-  { key: 'details', label: 'Load-in, set times & day-of contact confirmed' },
-  { key: 'setlist', label: 'Set list finalized' },
-  { key: 'promo', label: 'Promoted (Bandsintown + socials)' },
-  { key: 'paid', label: 'Paid in full' },
-  { key: 'thanks', label: 'Thank-you / review request sent' },
+  { key: 'contract', label: 'Contract signed', phase: 'pre' },
+  { key: 'deposit', label: 'Deposit received (or waived)', phase: 'pre' },
+  { key: 'w9', label: 'W9 sent', phase: 'pre', optional: true },
+  { key: 'gcal', label: 'Added to Google Calendar', phase: 'pre' },
+  { key: 'fbevent', label: 'Facebook event created', phase: 'pre' },
+  { key: 'paid', label: 'Paid in full', phase: 'post' },
+  { key: 'thanks', label: 'Thank-you / review request sent', phase: 'post' },
 ];
-const REQUIRED = CHECKLIST.filter((c) => !c.optional);
 const taskDone = (gigId, key) => state.tasks.find((t) => t.gig_id === gigId && t.task === key);
+const isPast = (g) => g.gig_date < ymd(new Date());
+// Upcoming gigs are judged on the pre-gig list; past gigs on everything.
 function progress(g) {
-  const done = REQUIRED.filter((c) => taskDone(g.id, c.key)).length;
-  return { done, total: REQUIRED.length, complete: done === REQUIRED.length };
+  const items = CHECKLIST.filter((c) => !c.optional && (isPast(g) || c.phase === 'pre'));
+  const done = items.filter((c) => taskDone(g.id, c.key)).length;
+  return { done, total: items.length, complete: done === items.length, label: isPast(g) ? 'Pre + post' : 'Pre-gig' };
+}
+function checklistSection(g, phase, title) {
+  const items = CHECKLIST.filter((c) => c.phase === phase);
+  const req = items.filter((c) => !c.optional);
+  const done = req.filter((c) => taskDone(g.id, c.key)).length;
+  const complete = done === req.length;
+  return `<div class="card checklist"><div class="section-head"><h3 class="display sm">${title}</h3><span class="status-tag ${complete ? 'done' : ''}">${complete ? 'Complete' : `${done}/${req.length}`}</span></div>
+    ${phase === 'post' && !isPast(g) ? '<p class="muted small" style="margin-bottom:6px">For after the show.</p>' : ''}
+    ${items.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
+      return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
+  </div>`;
 }
 
 /* ---------- Gigs ---------- */
@@ -369,7 +381,7 @@ function renderGigs() {
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
-      ${(() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.done}/${pr.total} done`}</div>`; })()}
+      ${(() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
   }).join('') : `<div class="empty">${state.status !== 'all' ? `No ${state.status} gigs here.` : state.when === 'upcoming' ? 'No upcoming gigs yet.' : 'No past gigs.'}${state.me.role === 'admin' && state.when === 'upcoming' ? '<br>Tap “Add gig” to create one.' : ''}</div>`;
@@ -432,10 +444,7 @@ function renderGig(id) {
       ${fact('Production', esc(g.production))}
       ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
     </div>
-    ${(() => { const pr = progress(g); return `<div class="card checklist"><div class="section-head"><h3 class="display sm">Checklist</h3><span class="status-tag ${pr.complete ? 'done' : ''}">${pr.complete ? 'Complete' : `Pending · ${pr.done}/${pr.total}`}</span></div>
-      ${CHECKLIST.map((c) => { const t = taskDone(g.id, c.key); const who = t && memberByEmail(t.done_by);
-        return `<button class="check-row ${t ? 'checked' : ''}" data-task="${c.key}" data-gig="${g.id}"><span class="box">${t ? '✓' : ''}</span><span class="ct"><span>${esc(c.label)}${c.optional ? ' <em class="muted">(if needed)</em>' : ''}</span>${t ? `<span class="muted small">${esc(who ? who.name : 'Someone')} · ${new Date(t.done_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</span></button>`; }).join('')}
-    </div>`; })()}
+    ${checklistSection(g, 'pre', 'Pre-gig checklist')}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -444,6 +453,7 @@ function renderGig(id) {
       <tr class="total"><td>Band fund</td><td>${money(p.fund)}</td></tr>
     </table></div>` : ''}
     ${isMM && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
+    ${checklistSection(g, 'post', 'Post-gig')}
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
