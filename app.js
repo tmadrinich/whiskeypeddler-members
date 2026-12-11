@@ -619,7 +619,7 @@ $('pay-list').addEventListener('click', async (e) => {
 // Register = manual entries + each paid gig's fund share
 function fundRegister() {
   const auto = moneyGigs().filter((g) => { const p = taskDone(g.id, 'paid'); return p && p.value !== 'na' && g.gross_pay != null; })
-    .map((g) => ({ auto: true, entry_date: g.gig_date, description: `Gig: ${g.venue}`, amount: paySplit(g.gross_pay).fund, gig_id: g.id }));
+    .map((g) => ({ auto: true, entry_date: g.gig_date, description: g.venue, amount: paySplit(g.gross_pay).fund, gig_id: g.id }));
   const rows = [...state.fund.map((f) => ({ ...f, amount: Number(f.amount) })), ...auto]
     .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || (a.auto ? 1 : -1));
   let bal = 0;
