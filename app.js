@@ -455,6 +455,9 @@ function renderGig(id) {
       ${fact('Notes', esc(g.notes).replace(/\n/g, '<br>'), true)}
     </div>
     ${isMM ? '' : checklistSection(g, 'pre', 'Pre-gig checklist')}
+    ${isMM ? '' : `<div class="card contracts" id="contracts"><div class="section-head"><h3 class="display sm">Contract</h3>
+      ${state.me.role === 'admin' ? `<label class="mini upload-btn">Upload<input type="file" id="contract-file" accept=".pdf,.doc,.docx,image/*" hidden></label>` : ''}</div>
+      <div id="contract-list"><p class="muted small">Loading…</p></div><p class="muted small" id="contract-msg"></p></div>`}
     <div class="card setlist"><h3 class="display sm" style="margin-bottom:12px">Set list</h3>${renderSetlist(g.setlist)}</div>
     ${p ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table>
       <tr><td>Gross</td><td>${money(p.gross)}</td></tr>
@@ -467,7 +470,68 @@ function renderGig(id) {
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
+  if (!isMM) {
+    const fi = $('contract-file');
+    if (fi) fi.addEventListener('change', () => uploadContract(g, fi.files[0]));
+    loadContracts(g.id);
+  }
 }
+
+/* ---------- Contracts (private storage bucket; members view, admins upload/delete) ---------- */
+const BUCKET = 'contracts';
+const MAX_MB = 25;
+// Stored as <gig id>/<timestamp>__<original name>; the prefix keeps names unique.
+const fileLabel = (name) => name.replace(/^\d+__/, '');
+async function loadContracts(gigId) {
+  const box = $('contract-list');
+  if (!box) return;
+  const { data, error } = await sb.storage.from(BUCKET).list(gigId, { sortBy: { column: 'created_at', order: 'desc' } });
+  if ($('contract-list') !== box) return; // navigated away
+  if (error) { box.innerHTML = `<p class="muted small">Couldn't load files: ${esc(error.message)}</p>`; return; }
+  const files = (data || []).filter((f) => f.id); // skip folder placeholders
+  const admin = state.me.role === 'admin';
+  box.innerHTML = files.length ? files.map((f) => `<div class="file-row">
+      <button class="file-open" data-open="${esc(gigId + '/' + f.name)}">${esc(fileLabel(f.name))}</button>
+      <span class="muted small">${new Date(f.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+      ${admin ? `<button class="mini del" data-rm="${esc(gigId + '/' + f.name)}" aria-label="Delete file">×</button>` : ''}
+    </div>`).join('')
+    : `<p class="muted small">No contract on file.${admin ? ' Upload the signed copy (PDF or photo).' : ''}</p>`;
+}
+async function uploadContract(g, file) {
+  const msg = $('contract-msg');
+  if (!file) return;
+  if (file.size > MAX_MB * 1024 * 1024) { msg.textContent = `That file is over ${MAX_MB} MB.`; return; }
+  const safe = file.name.replace(/[^\w.\- ]+/g, '_').slice(-120);
+  msg.textContent = 'Uploading…';
+  const { error } = await sb.storage.from(BUCKET).upload(`${g.id}/${Date.now()}__${safe}`, file, { contentType: file.type || undefined });
+  if (error) { msg.textContent = "Couldn't upload: " + error.message; return; }
+  msg.textContent = 'Uploaded.';
+  // A signed contract on file checks the box.
+  if (!taskDone(g.id, 'contract')) {
+    const { data, error: tErr } = await sb.from('gig_tasks').insert({ gig_id: g.id, task: 'contract' }).select().single();
+    if (!tErr) { state.tasks.push(data); renderGig(g.id); return; }
+  }
+  loadContracts(g.id);
+}
+$('gig-detail').addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) {
+    // Open the tab now so phone browsers don't block it, then point it at the signed link.
+    const win = window.open('', '_blank');
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(open.dataset.open, 600);
+    if (error) { if (win) win.close(); $('contract-msg').textContent = "Couldn't open: " + error.message; return; }
+    if (win) win.location = data.signedUrl; else location.href = data.signedUrl;
+    return;
+  }
+  const rm = e.target.closest('[data-rm]');
+  if (rm) {
+    if (rm.dataset.confirm !== '1') { rm.dataset.confirm = '1'; rm.textContent = 'Delete?'; return; }
+    rm.disabled = true;
+    const { error } = await sb.storage.from(BUCKET).remove([rm.dataset.rm]);
+    if (error) { $('contract-msg').textContent = "Couldn't delete: " + error.message; rm.disabled = false; return; }
+    loadContracts(rm.dataset.rm.split('/')[0]);
+  }
+});
 
 /* ---------- Gig form (admins) ---------- */
 const FIELDS = ['act', 'gig_date', 'venue', 'city', 'address', 'load_in', 'set_times', 'contact_name', 'contact_phone', 'production', 'gross_pay', 'setlist', 'notes'];
@@ -503,6 +567,9 @@ $('gig-form').addEventListener('submit', async (e) => {
 $('delete-gig').addEventListener('click', async () => {
   const btn = $('delete-gig');
   if (btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = 'Tap again to delete'; return; }
+  // Remove the gig's contract files too, so nothing is left orphaned in storage.
+  const { data: files } = await sb.storage.from(BUCKET).list(state.editing.id);
+  if (files && files.length) await sb.storage.from(BUCKET).remove(files.map((f) => `${state.editing.id}/${f.name}`));
   const { error } = await sb.from('gigs').delete().eq('id', state.editing.id);
   if (error) { $('gig-form-msg').textContent = "Couldn't delete: " + error.message; return; }
   state.gigs = state.gigs.filter((x) => x.id !== state.editing.id);

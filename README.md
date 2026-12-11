@@ -9,3 +9,4 @@ Internal site at https://members.whiskeypeddlerband.com (GitHub Pages).
 Supabase project: Whiskey Peddler Members (inaztxmhckwcatootwls). The key in app.js is the publishable key; data is protected by row-level security.
 
 To add or remove someone, edit the `members` table in Supabase.
+- Contracts: admins upload signed contracts (PDF/photo/Word, 25 MB max) on each gig sheet. Files live in the private Supabase Storage bucket `contracts` under `<gig id>/`; members can open them via short-lived signed links. Uploading checks "Contract signed".
