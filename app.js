@@ -469,11 +469,10 @@ function renderGig(id) {
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
-  if (!isMM) Object.keys(FILE_KINDS).forEach((k) => {
-    const fi = $(`${k}-file`);
-    if (fi) fi.addEventListener('change', () => uploadFile(g, k, fi.files[0]));
-    loadFiles(g.id, k);
-  });
+  if (!isMM) {
+    document.querySelectorAll('#gig-detail .file-input').forEach((fi) => fi.addEventListener('change', () => { uploadFile(g, fi.dataset.kind, fi.files[0], fi.dataset.tag); fi.value = ''; }));
+    Object.keys(FILE_KINDS).forEach((k) => loadFiles(g.id, k));
+  }
 }
 
 /* ---------- Gig files: contracts & checks (private storage bucket; members view, admins upload/delete) ---------- */
@@ -483,13 +482,19 @@ const MAX_MB = 25;
 // Files are named <timestamp>__<original name>; the prefix keeps names unique.
 const FILE_KINDS = {
   contract: { title: 'Contract', dir: (id) => id, accept: '.pdf,.doc,.docx,image/*', empty: 'No contract on file.', hint: ' Upload the signed copy (PDF or photo).', autoTask: 'contract' },
-  check: { title: 'Checks', dir: (id) => `${id}/checks`, accept: 'image/*,.pdf', empty: 'No check photos yet.', hint: ' Snap a photo of each check when it comes in.' },
+  check: { title: 'Checks', dir: (id) => `${id}/checks`, accept: 'image/*,.pdf', empty: 'No check photos yet.', hint: ' Snap a photo of each check when it comes in.',
+    tags: { deposit: 'Deposit', final: 'Final' } }, // tag is stored in the file name: <timestamp>__<tag>__<name>
 };
-const fileLabel = (name) => name.replace(/^\d+__/, '');
+function parseName(name, k) {
+  const rest = name.replace(/^\d+__/, '');
+  const m = k.tags && rest.match(/^([a-z]+)__(.*)$/);
+  return m && k.tags[m[1]] ? { tag: k.tags[m[1]], label: m[2] } : { tag: null, label: rest };
+}
 function fileCard(kind) {
   const k = FILE_KINDS[kind];
   return `<div class="card contracts" id="${kind}-card"><div class="section-head"><h3 class="display sm">${k.title}</h3>
-    ${state.me.role === 'admin' ? `<label class="mini upload-btn">Upload<input type="file" id="${kind}-file" accept="${k.accept}" hidden></label>` : ''}</div>
+    ${state.me.role === 'admin' ? `<div class="upload-btns">${(k.tags ? Object.entries(k.tags) : [['', 'Upload']]).map(([tag, text]) =>
+      `<label class="mini upload-btn">${k.tags ? '+ ' : ''}${text}<input type="file" class="file-input" data-kind="${kind}" data-tag="${tag}" accept="${k.accept}" hidden></label>`).join('')}</div>` : ''}</div>
     <div id="${kind}-list"><p class="muted small">Loading…</p></div><p class="muted small" id="${kind}-msg"></p></div>`;
 }
 async function loadFiles(gigId, kind) {
@@ -502,23 +507,23 @@ async function loadFiles(gigId, kind) {
   if (error) { box.innerHTML = `<p class="muted small">Couldn't load files: ${esc(error.message)}</p>`; return; }
   const files = (data || []).filter((f) => f.id); // skip folders
   const admin = state.me.role === 'admin';
-  box.innerHTML = files.length ? files.map((f) => `<div class="file-row">
-      <button class="file-open" data-open="${esc(dir + '/' + f.name)}" data-kind="${kind}">${esc(fileLabel(f.name))}</button>
+  box.innerHTML = files.length ? files.map((f) => { const n = parseName(f.name, k); return `<div class="file-row">
+      ${n.tag ? `<span class="tag ok">${esc(n.tag)}</span>` : ''}<button class="file-open" data-open="${esc(dir + '/' + f.name)}" data-kind="${kind}">${esc(n.label)}</button>
       <span class="muted small">${new Date(f.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
       ${admin ? `<button class="mini del" data-rm="${esc(dir + '/' + f.name)}" data-kind="${kind}" data-gig="${gigId}" aria-label="Delete file">×</button>` : ''}
-    </div>`).join('')
+    </div>`; }).join('')
     : `<p class="muted small">${k.empty}${admin ? k.hint : ''}</p>`;
 }
-async function uploadFile(g, kind, file) {
+async function uploadFile(g, kind, file, tag) {
   const k = FILE_KINDS[kind];
   const msg = $(`${kind}-msg`);
   if (!file) return;
   if (file.size > MAX_MB * 1024 * 1024) { msg.textContent = `That file is over ${MAX_MB} MB.`; return; }
   const safe = file.name.replace(/[^\w.\- ]+/g, '_').slice(-120);
   msg.textContent = 'Uploading…';
-  const { error } = await sb.storage.from(BUCKET).upload(`${k.dir(g.id)}/${Date.now()}__${safe}`, file, { contentType: file.type || undefined });
+  const { error } = await sb.storage.from(BUCKET).upload(`${k.dir(g.id)}/${Date.now()}__${tag && k.tags?.[tag] ? tag + '__' : ''}${safe}`, file, { contentType: file.type || undefined });
   if (error) { msg.textContent = "Couldn't upload: " + error.message; return; }
-  msg.textContent = 'Uploaded.';
+  msg.textContent = tag && k.tags?.[tag] ? `${k.tags[tag]} check uploaded.` : 'Uploaded.';
   // A signed contract on file checks its box. (Check photos don't: a check may be the deposit.)
   if (k.autoTask && !taskDone(g.id, k.autoTask)) {
     const { data, error: tErr } = await sb.from('gig_tasks').insert({ gig_id: g.id, task: k.autoTask }).select().single();
