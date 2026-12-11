@@ -32,7 +32,7 @@ const state = {
 };
 
 /* ---------- Views ---------- */
-const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form'];
+const VIEWS = ['loading', 'login', 'view-calendar', 'view-gigs', 'view-gig', 'view-gig-form', 'view-account'];
 function show(id) {
   VIEWS.forEach((v) => { $(v).hidden = v !== id; });
   $('topbar').hidden = ['loading', 'login'].includes(id);
@@ -45,7 +45,30 @@ function show(id) {
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('email').value.trim().toLowerCase();
-  const btn = e.target.querySelector('button');
+  const password = $('password').value;
+  if (!password) { sendMagicLink(email); return; }
+  const btn = $('login-btn');
+  btn.disabled = true;
+  $('login-msg').textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false;
+  if (error) {
+    $('login-msg').textContent = /invalid/i.test(error.message)
+      ? "Email or password didn't match. No password yet? Use the email link."
+      : 'Could not sign in: ' + error.message;
+  } else {
+    $('login-msg').textContent = '';
+  }
+});
+
+$('magic-btn').addEventListener('click', () => {
+  const email = $('email').value.trim().toLowerCase();
+  if (!email) { $('login-msg').textContent = 'Enter your email first.'; $('email').focus(); return; }
+  sendMagicLink(email);
+});
+
+async function sendMagicLink(email) {
+  const btn = $('magic-btn');
   btn.disabled = true;
   $('login-msg').textContent = 'Sending…';
   const { error } = await sb.auth.signInWithOtp({
@@ -63,6 +86,31 @@ $('login-form').addEventListener('submit', async (e) => {
   } else {
     $('login-msg').textContent = 'Check your email for the sign-in link. Open it on this device.';
   }
+}
+
+/* ---------- Account / password ---------- */
+$('account-link').addEventListener('click', () => { location.hash = '#/account'; });
+function renderAccount() {
+  show('view-account');
+  $('account-email').textContent = `Signed in as ${state.me.name} (${state.me.email})`;
+  $('pw-username').value = state.me.email;
+  $('password-msg').textContent = '';
+}
+$('password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = $('new-password').value;
+  if (pw !== $('confirm-password').value) { $('password-msg').textContent = "Passwords don't match."; return; }
+  if (pw.length < 8) { $('password-msg').textContent = 'Use at least 8 characters.'; return; }
+  $('password-msg').textContent = 'Saving…';
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) {
+    $('password-msg').textContent = /reauth|recent/i.test(error.message)
+      ? 'For security, sign out, sign back in with an email link, then set your password right away.'
+      : "Couldn't save: " + error.message;
+    return;
+  }
+  e.target.reset();
+  $('password-msg').textContent = 'Password saved. Next time, sign in with your email and password.';
 });
 
 $('signout').addEventListener('click', async () => {
@@ -118,6 +166,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('gig/')) { renderGig(h.slice(4)); return; }
   if (h === 'gigs') { renderGigs(); return; }
+  if (h === 'account') { renderAccount(); return; }
   if (h === 'new-gig' && state.me.role === 'admin') { openGigForm(null); return; }
   renderCalendar();
 }

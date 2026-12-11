@@ -191,7 +191,7 @@ textarea { resize: vertical; }
   .topbar { gap: 6px; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
   .tab { flex: 1; }
-  #signout { margin-left: auto; }
+  #account-link { margin-left: auto; }
   .day { min-height: 58px; padding: 3px; }
   .day .gigtag { font-size: 9px; }
   .display { font-size: 28px; }
