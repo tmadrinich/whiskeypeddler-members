@@ -336,15 +336,19 @@ body.is-voter .band-only { display: none !important; }
 #gig-list > .year-head:first-child { margin-top: 4px; }
 
 /* Contacts: compact phone-book table */
+body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 .contact-search { width: 100%; margin: 0 0 12px; }
 .ct-table { border: 1px solid var(--gunmetal); background: var(--back-room); }
-.ct-row { display: grid; grid-template-columns: 2fr 1.4fr 1.1fr 1.8fr auto; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid #1d1d1d; font-size: 14px; }
+.ct-row { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1.5fr) 118px minmax(0,2.2fr) auto; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid #1d1d1d; font-size: 14px; }
 .ct-row:last-child { border-bottom: 0; }
 .ct-row.editable { cursor: pointer; }
 .ct-row.editable:hover { background: #161616; }
 .ct-headrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ash); background: var(--cellar); }
 .ct-venue .venue { font-weight: 500; }
-.ct-venue, .ct-name, .ct-phone, .ct-email { min-width: 0; overflow-wrap: anywhere; }
+.ct-venue, .ct-name, .ct-phone { min-width: 0; overflow-wrap: break-word; }
+.ct-email { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ct-email a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ct-phone a { white-space: nowrap; }
 .ct-status { justify-self: end; }
 .ct-status .tag { white-space: nowrap; }
 .ct-edit { padding: 10px; border-bottom: 1px solid #1d1d1d; }
