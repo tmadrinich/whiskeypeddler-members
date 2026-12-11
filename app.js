@@ -234,10 +234,10 @@ function renderCalendar() {
     const outs = outsOn(key);
     const gigs = gigsOn(key);
     const mine = outs.some((o) => o.member_email === state.me.email);
-    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', gigs.length && 'gig'].filter(Boolean).join(' ');
+    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', gigs.some((g) => g.act !== 'mm') && 'gig', gigs.length && gigs.every((g) => g.act === 'mm') && 'gig-mm'].filter(Boolean).join(' ');
     html += `<button class="${cls}" data-day="${key}">
       <span class="num">${d.getDate()}</span>
-      ${gigs.map((g) => `<span class="gigtag">${esc(g.venue)}</span>`).join('')}
+      ${gigs.map((g) => `<span class="gigtag${g.act === 'mm' ? ' mm' : ''}">${g.act === 'mm' ? 'MM · ' : ''}${esc(g.venue)}</span>`).join('')}
       ${holidaysOn(key).map((h) => `<span class="daytag">${esc(h)}</span>`).join('')}
       ${birthdaysOn(key).map((m) => `<span class="daytag">🎂 ${esc(m.name)}</span>`).join('')}
       <span class="outs">${outs.map((o) => {
@@ -336,8 +336,8 @@ function renderGigs() {
     const d = parseYmd(g.gig_date);
     const c = conflictsFor(g);
     return `<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
-      <div class="datebox"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
-      <div><div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
+      <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
+      <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
       ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
@@ -381,12 +381,13 @@ function renderGig(id) {
   if (!g) { location.hash = '#/gigs'; return; }
   show('view-gig');
   const c = conflictsFor(g);
-  const p = g.gross_pay != null ? paySplit(g.gross_pay) : null;
+  const isMM = g.act === 'mm';
+  const p = g.gross_pay != null && !isMM ? paySplit(g.gross_pay) : null;
   const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
   const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
   $('gig-detail').innerHTML = `
     <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}'s birthday`)].map((f) => ' · ' + esc(f)).join('')}</div>
-      <h2 class="display">${esc(g.venue)}</h2>${g.city ? `<div class="muted">${esc(g.city)}</div>` : ''}</div>
+      ${isMM ? '<div class="act-label">Matt Mueller show</div>' : ''}<h2 class="display">${esc(g.venue)}</h2>${g.city ? `<div class="muted">${esc(g.city)}</div>` : ''}</div>
     ${c.length ? `<div class="alert">Heads up: ${c.map((m) => esc(m.name)).join(', ')} marked this date as can't play.</div>` : ''}
     <div class="facts">
       ${fact('Load-in', esc(g.load_in))}
@@ -403,13 +404,14 @@ function renderGig(id) {
       <tr><td>Each member (×${PLAYERS})</td><td>${money(p.share)}</td></tr>
       <tr class="total"><td>Band fund</td><td>${money(p.fund)}</td></tr>
     </table></div>` : ''}
+    ${isMM && g.gross_pay != null ? `<div class="card pay"><h3 class="display sm" style="margin-bottom:10px">Pay</h3><table><tr class="total"><td>Gross</td><td>${money(g.gross_pay)}</td></tr></table></div>` : ''}
     ${state.me.role === 'admin' ? `<div class="detail-actions"><button class="btn sm" id="edit-gig">Edit gig</button></div>` : ''}`;
   const eb = $('edit-gig');
   if (eb) eb.addEventListener('click', () => openGigForm(g));
 }
 
 /* ---------- Gig form (admins) ---------- */
-const FIELDS = ['gig_date', 'venue', 'city', 'address', 'load_in', 'set_times', 'contact_name', 'contact_phone', 'production', 'gross_pay', 'setlist', 'notes'];
+const FIELDS = ['act', 'gig_date', 'venue', 'city', 'address', 'load_in', 'set_times', 'contact_name', 'contact_phone', 'production', 'gross_pay', 'setlist', 'notes'];
 function openGigForm(g) {
   state.editing = g;
   show('view-gig-form');
@@ -417,7 +419,7 @@ function openGigForm(g) {
   $('delete-gig').hidden = !g;
   $('gig-form-msg').textContent = '';
   const f = $('gig-form');
-  FIELDS.forEach((k) => { f.elements[k].value = g && g[k] != null ? g[k] : ''; });
+  FIELDS.forEach((k) => { f.elements[k].value = g && g[k] != null ? g[k] : (k === 'act' ? 'wpb' : ''); });
 }
 $('cancel-gig').addEventListener('click', () => {
   location.hash = state.editing ? `#/gig/${state.editing.id}` : '#/gigs';

@@ -7,6 +7,8 @@
   --white: #FFFFFF;
   --cream: #F1D09D;
   --orange: #E8772E;
+  --mm-blue: #5D72A2;
+  --mm-lit: #6F86B8;
   --display: "Big Shoulders Display", Impact, sans-serif;
   --body: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
@@ -123,6 +125,10 @@ textarea { resize: vertical; }
 .day.today .num { color: var(--cream); font-weight: 700; }
 .day.mine { border-color: var(--cream); }
 .day.gig { background: #2a1607; border-color: var(--orange); }
+.day.gig-mm { background: #141a29; border-color: var(--mm-blue); }
+.day .gigtag.mm { color: var(--mm-lit); }
+.datebox.mm .mo { color: var(--mm-lit); }
+.act-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mm-lit); margin-bottom: 2px; }
 .day .num { font-size: 13px; }
 .day .gigtag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--orange); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .daytag { font-size: 10px; font-weight: 500; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
