@@ -1248,7 +1248,7 @@ $('vote-add').addEventListener('submit', async (e) => {
 });
 
 /* ---------- Contacts (table `contacts`; members read, admins edit) ---------- */
-const contacts = { loaded: false, list: [], q: '', stat: 'all', editing: null, sort: 'venue', dir: 1 };
+const contacts = { loaded: false, list: [], q: '', seg: 'customer', stat: 'all', editing: null, sort: 'venue', dir: 1 };
 // Sortable columns: tap a header (or pick from the phone "Sort by" menu) to sort; tap again to flip. Blanks always sort last.
 const CONTACT_SORTS = {
   venue: { label: 'Venue', key: (c) => c.venue },
@@ -1287,6 +1287,9 @@ function lastPlayed(c) {
 }
 const contactStat = (c) => { const s = (c.status || '').toLowerCase();
   return s.startsWith('booked') ? 'booked' : s.startsWith('not booked') ? 'open' : /tentative|contract sent|pending/.test(s) ? 'progress' : 'other'; };
+// Customers = venues we've played for (or are booked with); Leads = contacts we haven't booked yet. Stored in contacts.segment.
+const SEG_NOTES = { customer: "Venues and clients we've played for or are booked with.", lead: "Contacts we haven't booked yet: no reply, no date, or it fell through." };
+const segOf = (c) => (c.segment === 'customer' ? 'customer' : 'lead');
 async function renderContacts() {
   show('view-contacts');
   if (!contacts.loaded) {
@@ -1300,7 +1303,7 @@ function contactForm(c) {
   const v = (k) => esc(c && c[k] != null ? c[k] : '');
   return `<form class="card form contact-form" data-id="${c ? c.id : ''}">
     <h3 class="display sm">${c ? 'Edit contact' : 'Add contact'}</h3>
-    <div class="contact-form-grid">${CONTACT_FIELDS.map(([k, label]) => `<label>${label}<input name="${k}" value="${v(k)}"${k === 'venue' ? ' required' : ''}></label>`).join('')}</div>
+    <div class="contact-form-grid"><label>Group<select name="segment">${[['customer', 'Customer (played / booked)'], ['lead', 'Lead (not booked yet)']].map(([k, l]) => `<option value="${k}"${(c ? segOf(c) : contacts.seg) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label><span></span>${CONTACT_FIELDS.map(([k, label]) => `<label>${label}<input name="${k}" value="${v(k)}"${k === 'venue' ? ' required' : ''}></label>`).join('')}</div>
     <div class="form-actions"><button class="btn sm" type="submit">Save</button><button class="link-btn" type="button" data-c-cancel>Cancel</button>
       ${c ? `<button class="link-btn danger" type="button" data-c-del="${c.id}">Delete</button>` : ''}</div>
     <p class="muted small c-msg"></p>
@@ -1310,10 +1313,15 @@ function drawContacts() {
   const admin = state.me.role === 'admin';
   const q = contacts.q.trim().toLowerCase();
   const hit = contacts.list.filter((c) => !q || [c.venue, c.city, c.type, c.contact_name, c.email, c.phone, c.status].some((x) => (x || '').toLowerCase().includes(q)));
-  const counts = { all: hit.length, booked: 0, progress: 0, open: 0 };
-  hit.forEach((c) => { const s = contactStat(c); if (counts[s] != null) counts[s]++; });
+  const segCounts = { customer: 0, lead: 0 };
+  hit.forEach((c) => { segCounts[segOf(c)]++; });
+  document.querySelectorAll('[data-cseg]').forEach((b) => { b.classList.toggle('active', b.dataset.cseg === contacts.seg); b.querySelector('span').textContent = segCounts[b.dataset.cseg]; });
+  $('contact-seg-note').textContent = SEG_NOTES[contacts.seg];
+  const inSeg = hit.filter((c) => segOf(c) === contacts.seg);
+  const counts = { all: inSeg.length, booked: 0, progress: 0, open: 0 };
+  inSeg.forEach((c) => { const s = contactStat(c); if (counts[s] != null) counts[s]++; });
   document.querySelectorAll('[data-cstat]').forEach((b) => { b.classList.toggle('active', b.dataset.cstat === contacts.stat); b.querySelector('span').textContent = counts[b.dataset.cstat]; });
-  const list = sortContacts(contacts.stat === 'all' ? hit : hit.filter((c) => contactStat(c) === contacts.stat));
+  const list = sortContacts(contacts.stat === 'all' ? inSeg : inSeg.filter((c) => contactStat(c) === contacts.stat));
   $('contact-new').innerHTML = admin && contacts.editing === 'new' ? contactForm(null) : '';
   const rows = list.map((c) => {
     if (admin && contacts.editing === c.id) return `<div class="ct-edit">${contactForm(c)}</div>`;
@@ -1330,7 +1338,7 @@ function drawContacts() {
       <div class="ct-status">${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
     </div>`; }).join('');
   $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow">${Object.entries(CONTACT_SORTS).map(([k, o]) => `<button class="ct-sort${k === 'status' ? ' ct-status' : ''}${contacts.sort === k ? ' on' : ''}" data-csort="${k}">${o.label}<span class="arrow">${contacts.sort === k ? (contacts.dir > 0 ? '▲' : '▼') : ''}</span></button>`).join('')}</div>${rows}</div>`
-    : `<div class="empty">No contacts here.</div>`;
+    : `<div class="empty">${contacts.seg === 'lead' && !q && contacts.stat === 'all' ? 'No leads yet. Add one with + Add contact.' : 'No contacts here.'}</div>`;
 }
 $('contact-search').addEventListener('input', (e) => { contacts.q = e.target.value; drawContacts(); });
 function setContactSort(k, dir) {
@@ -1341,6 +1349,7 @@ function setContactSort(k, dir) {
   drawContacts();
 }
 $('contact-sort').addEventListener('change', (e) => { const [k, d] = e.target.value.split(':'); setContactSort(k, Number(d)); });
+document.querySelectorAll('[data-cseg]').forEach((b) => b.addEventListener('click', () => { contacts.seg = b.dataset.cseg; contacts.stat = 'all'; contacts.editing = null; drawContacts(); }));
 document.querySelectorAll('[data-cstat]').forEach((b) => b.addEventListener('click', () => { contacts.stat = b.dataset.cstat; drawContacts(); }));
 $('new-contact').addEventListener('click', () => { contacts.editing = 'new'; drawContacts(); window.scrollTo(0, 0); });
 $('view-contacts').addEventListener('click', async (e) => {
@@ -1363,10 +1372,13 @@ $('view-contacts').addEventListener('submit', async (e) => {
   e.preventDefault();
   const row = { updated_at: new Date().toISOString() };
   CONTACT_FIELDS.forEach(([k]) => { const v = f.elements[k].value.trim(); row[k] = v === '' ? null : v; });
+  row.segment = f.elements.segment.value;
   f.querySelector('.c-msg').textContent = 'Saving…';
   const id = f.dataset.id;
   const { data, error } = id ? await sb.from('contacts').update(row).eq('id', id).select().single() : await sb.from('contacts').insert(row).select().single();
   if (error) { f.querySelector('.c-msg').textContent = "Couldn't save: " + error.message; return; }
   contacts.list = contacts.list.filter((c) => c.id !== data.id).concat(data).sort((a, b) => a.venue.localeCompare(b.venue));
-  contacts.editing = null; drawContacts();
+  contacts.editing = null;
+  if (segOf(data) !== contacts.seg) { contacts.seg = segOf(data); contacts.stat = 'all'; }
+  drawContacts();
 });

@@ -348,6 +348,10 @@ body.is-voter .band-only { display: none !important; }
 /* Contacts: compact phone-book table */
 body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 .contact-search { width: 100%; margin: 0 0 12px; }
+#contact-seg { margin-bottom: 6px; }
+#contact-seg .seg-btn span { color: var(--orange); margin-left: 4px; }
+.seg-note { margin: 0 0 12px; }
+.contact-form-grid select { width: 100%; }
 .ct-table { border: 1px solid var(--gunmetal); background: var(--back-room); }
 .ct-row { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1.5fr) 112px minmax(0,2fr) 108px 170px; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid #1d1d1d; font-size: 14px; }
 .ct-row:last-child { border-bottom: 0; }
