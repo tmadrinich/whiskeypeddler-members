@@ -513,7 +513,7 @@ document.querySelectorAll('.seg-btn[data-when]').forEach((b) => b.addEventListen
   document.querySelectorAll('.seg-btn[data-when]').forEach((x) => x.classList.toggle('active', x === b));
   renderGigs();
 }));
-document.querySelectorAll('.pill-btn').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('.pill-btn[data-status]').forEach((b) => b.addEventListener('click', () => {
   state.status = b.dataset.status;
   renderGigs();
 }));
