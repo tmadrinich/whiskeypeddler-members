@@ -40,6 +40,8 @@ const state = {
 // Song vote state (see Song vote section)
 const PLAY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>';
+const YT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14zM5 6h6v2H6v10h10v-5h2v7H4V6z" fill="currentColor"/></svg>';
+const ytSearch = (s) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${s.title.replace(/\s*\([^)]*version\)/i, '')} ${(s.artist || '').replace(/\s*\(.*$/, '')}`.trim());
 const preview = { id: null, loading: false, audio: new Audio(), urls: {} };
 preview.audio.preload = 'none';
 preview.audio.addEventListener('ended', () => { preview.id = null; drawSongList(); });
@@ -1134,8 +1136,10 @@ function songRow(s) {
     <span class="vote-mark" aria-hidden="true">${voted ? '✓' : ''}</span>
     <span class="vote-text"><span class="song-title">${esc(s.title)}</span>${sub ? `<span class="song-artist">${esc(sub)}</span>` : ''}</span>
     ${s.added_by ? '<span class="song-tag">New</span>' : ''}
-  </button><button type="button" class="song-play${playing ? ' is-playing' : ''}${playing && preview.loading ? ' is-loading' : ''}" data-play="${s.id}"
-    aria-label="${playing ? 'Stop' : 'Play'} preview of ${esc(s.title)}">${playing && !preview.loading ? PAUSE_ICON : PLAY_ICON}</button></li>`;
+  </button>${preview.urls[s.id] === null
+    ? `<a class="song-play is-ext" href="${ytSearch(s)}" target="_blank" rel="noopener" aria-label="No Apple preview. Listen to ${esc(s.title)} on YouTube" title="No Apple preview. Opens YouTube">${YT_ICON}</a>`
+    : `<button type="button" class="song-play${playing ? ' is-playing' : ''}${playing && preview.loading ? ' is-loading' : ''}" data-play="${s.id}"
+    aria-label="${playing ? 'Stop' : 'Play'} preview of ${esc(s.title)}">${playing && !preview.loading ? PAUSE_ICON : PLAY_ICON}</button>`}</li>`;
 }
 
 function drawSongList() {
@@ -1492,7 +1496,7 @@ async function previewUrl(s) {
       const j = await (await fetch(`https://itunes.apple.com/lookup?id=${s.itunes_id}&country=US`)).json();
       url = j.results && j.results[0] && j.results[0].previewUrl || null;
     }
-    if (!url) {
+    if (!url && (s.artist || '').trim()) {
       const title = s.title.replace(/\s*\([^)]*version\)/i, '');
       const artist = (s.artist || '').replace(/\s*\(.*$/, '').split(/\s+(?:ft\.?|feat\.?|&)\s+|,/i)[0];
       const j = await (await fetch('https://itunes.apple.com/search?entity=song&limit=10&country=US&term=' + encodeURIComponent(`${title} ${artist}`.trim()))).json();
@@ -1514,7 +1518,7 @@ async function togglePreview(id) {
   const url = await previewUrl(s);
   if (preview.id !== id) return; // tapped something else meanwhile
   preview.loading = false;
-  if (!url) { preview.id = null; drawSongList(); voteToast(`No preview found for ${s.title}.`); return; }
+  if (!url) { preview.id = null; drawSongList(); voteToast(`No Apple preview for ${s.title}. Tap the arrow to hear it on YouTube.`); return; }
   preview.audio.src = url;
   try { await preview.audio.play(); } catch (e) { preview.id = null; voteToast('Tap play again to start the preview.'); }
   drawSongList();

@@ -419,3 +419,4 @@ body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 .song-play.is-playing { background: var(--orange); border-color: var(--orange); color: var(--black); }
 .song-play.is-loading { animation: song-pulse 0.9s ease-in-out infinite; }
 @keyframes song-pulse { 50% { opacity: 0.45; } }
+.song-play.is-ext { color: var(--ash); text-decoration: none; }
