@@ -49,7 +49,8 @@ preview.audio.addEventListener('error', () => { if (preview.id) { voteToast('Tha
 
 const vote = {
   loaded: false, songs: [], votes: [], voters: [], as: null, tab: 'rock', busy: new Set(), timer: null,
-  settings: { votes_per_genre: 30, cutoff: 4, voting_open: true },
+  settings: { votes_per_genre: 30, cutoff: 3, voting_open: true, round: 1, rounds_total: 3, target: 25 },
+  hidden: [], showHidden: false, allSongs: [],
 };
 
 /* ---------- Views ---------- */
@@ -1057,14 +1058,17 @@ const myVoters = () => vote.voters.filter((v) => v.login_email === state.me.emai
 
 async function loadVotes() {
   const [s, v, st, vv] = await Promise.all([
-    sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at, itunes_id'),
+    sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at, itunes_id, out_round'),
     sb.from('votes').select('song_id, voter').limit(5000),
-    sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open').eq('id', 1).maybeSingle(),
+    sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open, round, rounds_total, target').eq('id', 1).maybeSingle(),
     sb.from('vote_voters').select('name, login_email, sort').order('sort'),
   ]);
   const err = s.error || v.error || st.error || vv.error;
   if (err) throw err;
-  vote.songs = s.data;
+  const h = await sb.from('vote_hidden').select('voter, song_id');
+  vote.hidden = h.error ? vote.hidden : h.data;
+  vote.allSongs = s.data;
+  vote.songs = s.data.filter((x) => x.out_round == null); // songs cut in an earlier round drop off
   vote.votes = v.data;
   if (st.data) vote.settings = st.data;
   vote.voters = vv.data;
@@ -1118,6 +1122,8 @@ function drawVote() {
     `<button type="button" class="pill-btn vote-as-btn${n === vote.as ? ' active' : ''}" data-as="${esc(n)}">${esc(n)}</button>`).join('');
   $('vote-budget-text').textContent = vote.settings.votes_per_genre;
   $('vote-cutoff-text').textContent = vote.settings.cutoff;
+  const st = vote.settings;
+  $('vote-round-text').textContent = st.round > st.rounds_total ? `Round ${st.round}` : `Round ${st.round} of ${st.rounds_total}`;
   $('left-rock').textContent = votesLeft('rock');
   $('left-country').textContent = votesLeft('country');
   document.querySelectorAll('[data-vtab]').forEach((b) => b.classList.toggle('active', b.dataset.vtab === vote.tab));
@@ -1131,22 +1137,29 @@ function songRow(s) {
   const voted = iVoted(s.id);
   const sub = [s.artist, s.note ? '“' + s.note + '”' : null].filter(Boolean).join(' · ');
   const playing = preview.id === s.id;
-  return `<li class="vote-li"><button type="button" class="vote-song${voted ? ' is-voted' : ''}" data-song="${s.id}" aria-pressed="${voted}"
-    ${vote.busy.has(s.id) || !vote.settings.voting_open ? 'disabled' : ''}>
+  const hid = isHidden(s.id);
+  return `<li class="vote-li${hid ? ' is-hidden' : ''}" data-vswipe="${s.id}"><button type="button" class="vote-swipe-act" data-vhide="${s.id}" tabindex="-1">${hid ? 'Unhide' : 'Hide'}</button><div class="vote-row"><button type="button" class="vote-song${voted ? ' is-voted' : ''}" data-song="${s.id}" aria-pressed="${voted}"
+    ${vote.busy.has(s.id) || !vote.settings.voting_open || hid ? 'disabled' : ''}>
     <span class="vote-mark" aria-hidden="true">${voted ? '✓' : ''}</span>
     <span class="vote-text"><span class="song-title">${esc(s.title)}</span>${sub ? `<span class="song-artist">${esc(sub)}</span>` : ''}</span>
     ${s.added_by ? '<span class="song-tag">New</span>' : ''}
   </button>${preview.urls[s.id] === null
     ? `<a class="song-play is-ext" href="${ytSearch(s)}" target="_blank" rel="noopener" aria-label="No Apple preview. Listen to ${esc(s.title)} on YouTube" title="No Apple preview. Opens YouTube">${YT_ICON}</a>`
     : `<button type="button" class="song-play${playing ? ' is-playing' : ''}${playing && preview.loading ? ' is-loading' : ''}" data-play="${s.id}"
-    aria-label="${playing ? 'Stop' : 'Play'} preview of ${esc(s.title)}">${playing && !preview.loading ? PAUSE_ICON : PLAY_ICON}</button>`}</li>`;
+    aria-label="${playing ? 'Stop' : 'Play'} preview of ${esc(s.title)}">${playing && !preview.loading ? PAUSE_ICON : PLAY_ICON}</button>`}${hid ? `<button type="button" class="pill-btn unhide-btn" data-vunhide="${s.id}">Unhide</button>` : ''}</div></li>`;
 }
 
 function drawSongList() {
   const q = vNorm($('vote-search').value);
   const mine = $('vote-mine').checked;
+  const hiddenHere = vote.songs.filter((s) => s.genre === vote.tab && isHidden(s.id)).length;
+  $('vote-hidden-wrap').hidden = !hiddenHere;
+  $('vote-hidden-count').textContent = hiddenHere;
+  if (!hiddenHere) vote.showHidden = false;
+  $('vote-show-hidden').checked = vote.showHidden;
   const list = vote.songs.filter((s) => s.genre === vote.tab &&
-    (!q || vNorm(s.title).includes(q) || vNorm(s.artist).includes(q)) && (!mine || iVoted(s.id)));
+    (!q || vNorm(s.title).includes(q) || vNorm(s.artist).includes(q)) && (!mine || iVoted(s.id)) &&
+    (vote.showHidden || !isHidden(s.id)));
   const fresh = list.filter((s) => s.added_by).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const rest = list.filter((s) => !s.added_by).sort(vByTitle);
   $('vote-new-wrap').hidden = !fresh.length;
@@ -1162,6 +1175,7 @@ function drawResults() {
   $('vote-open-text').textContent = open ? 'Voting is open.' : 'Voting is closed.';
   $('vote-open-btn').textContent = open ? 'Close voting' : 'Reopen voting';
   $('vote-admin').hidden = state.me.role !== 'admin';
+  if (state.me.role === 'admin') drawRoundAdmin();
   ['rock', 'country'].forEach((g) => {
     const ranked = vote.songs.filter((s) => s.genre === g).map((s) => ({ s, n: vCount(s.id) }))
       .filter((r) => r.n > 0).sort((a, b) => b.n - a.n || vByTitle(a.s, b.s));
@@ -1210,6 +1224,12 @@ function voteToast(text) {
 }
 
 ['vote-new', 'vote-list'].forEach((id) => $(id).addEventListener('click', (e) => {
+  if (vSwipe.justSwiped) { vSwipe.justSwiped = false; return; }
+  const hb = e.target.closest('[data-vhide]');
+  if (hb) { isHidden(hb.dataset.vhide) ? unhideSong(hb.dataset.vhide) : hideSong(hb.dataset.vhide); return; }
+  const ub = e.target.closest('[data-vunhide]');
+  if (ub) { unhideSong(ub.dataset.vunhide); return; }
+  if (vSwipe.open && !e.target.closest('.vote-li.open')) { closeVoteSwipes(); return; }
   const p = e.target.closest('[data-play]');
   if (p) { togglePreview(p.dataset.play); return; }
   const b = e.target.closest('[data-song]');
@@ -1225,6 +1245,7 @@ $('vote-as').addEventListener('click', (e) => {
   drawVote();
 });
 $('vote-mine').addEventListener('change', drawSongList);
+$('vote-show-hidden').addEventListener('change', (e) => { vote.showHidden = e.target.checked; drawSongList(); });
 
 $('vote-open-btn').addEventListener('click', async () => {
   const next = !vote.settings.voting_open;
@@ -1523,3 +1544,128 @@ async function togglePreview(id) {
   try { await preview.audio.play(); } catch (e) { preview.id = null; voteToast('Tap play again to start the preview.'); }
   drawSongList();
 }
+
+/* ---------- Hide songs (per voter) ----------
+   Swipe a song left (or drag with a mouse) to hide it from your list; "Show songs I hid" brings them back.
+   Hiding a song you voted for takes the vote back. Hidden lists reset when a round ends. */
+const isHidden = (id) => vote.hidden.some((h) => h.song_id === id && h.voter === vote.as);
+async function hideSong(id) {
+  const s = vote.songs.find((x) => x.id === id);
+  if (!s || isHidden(id)) return;
+  const me = vote.as;
+  const hadVote = iVoted(id);
+  if (hadVote) await toggleVote(id);
+  vote.hidden.push({ voter: me, song_id: id });
+  vSwipe.open = null;
+  drawSongList();
+  const { error } = await sb.from('vote_hidden').insert({ voter: me, song_id: id });
+  if (error) { vote.hidden = vote.hidden.filter((h) => !(h.voter === me && h.song_id === id)); drawSongList(); voteToast("Couldn't hide: " + error.message); return; }
+  showUndo(`Hid ${s.title}${hadVote ? ' (vote taken back)' : ''}`, () => unhideSong(id, me));
+}
+async function unhideSong(id, who) {
+  const me = who || vote.as;
+  vote.hidden = vote.hidden.filter((h) => !(h.voter === me && h.song_id === id));
+  vSwipe.open = null;
+  drawSongList();
+  const { error } = await sb.from('vote_hidden').delete().eq('voter', me).eq('song_id', id);
+  if (error) { vote.hidden.push({ voter: me, song_id: id }); drawSongList(); voteToast("Couldn't unhide: " + error.message); }
+}
+
+const V_ACT = 96;
+const vSwipe = { el: null, row: null, x0: 0, y0: 0, base: 0, dx: 0, active: false, open: null, justSwiped: false };
+function setVX(row, x, anim) { row.style.transition = anim ? 'transform .18s ease' : 'none'; row.style.transform = x ? `translateX(${x}px)` : ''; }
+function closeVoteSwipes() {
+  document.querySelectorAll('.vote-li.open').forEach((w) => { w.classList.remove('open'); setVX(w.querySelector('.vote-row'), 0, true); });
+  vSwipe.open = null;
+}
+['vote-new', 'vote-list'].forEach((cid) => {
+  const c = $(cid);
+  c.addEventListener('pointerdown', (e) => {
+    const w = e.target.closest('.vote-li');
+    if (!w || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (vSwipe.open && vSwipe.open !== w) closeVoteSwipes();
+    Object.assign(vSwipe, { el: w, row: w.querySelector('.vote-row'), x0: e.clientX, y0: e.clientY, base: w.classList.contains('open') ? -V_ACT : 0, dx: 0, active: false });
+  });
+  c.addEventListener('pointermove', (e) => {
+    const st = vSwipe; if (!st.el) return;
+    const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+    if (!st.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st.el = null; return; }
+      if (Math.abs(dx) < 12) return;
+      st.active = true; st.el.classList.add('swiping');
+      try { st.el.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    st.dx = Math.min(0, Math.max(-st.el.offsetWidth, st.base + dx));
+    st.el.classList.toggle('arming', st.dx < -st.el.offsetWidth * 0.4);
+    setVX(st.row, st.dx, false);
+  });
+  const end = () => {
+    const st = vSwipe; if (!st.el) return;
+    const w = st.el; st.el = null;
+    if (!st.active) return;
+    st.justSwiped = true; setTimeout(() => { st.justSwiped = false; }, 60);
+    w.classList.remove('arming', 'swiping');
+    const id = w.dataset.vswipe;
+    if (st.dx < -w.offsetWidth * 0.4) { setVX(st.row, -w.offsetWidth, true); setTimeout(() => (isHidden(id) ? unhideSong(id) : hideSong(id)), 150); return; }
+    if (st.dx < -V_ACT / 2) { w.classList.add('open'); st.open = w; setVX(st.row, -V_ACT, true); }
+    else { w.classList.remove('open'); if (st.open === w) st.open = null; setVX(st.row, 0, true); }
+  };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+});
+
+/* ---------- Rounds (admin) ----------
+   End a round: cut songs at or below a vote count (or keep the top N per genre for the final cut),
+   archive the votes to vote_history, then reset votes and hidden lists. Done by end_vote_round() in the database. */
+function cutPlan() {
+  const top = $('cut-top').checked;
+  const max = Math.max(0, parseInt($('cut-max').value, 10) || 0);
+  const out = {};
+  ['rock', 'country'].forEach((g) => {
+    const live = vote.songs.filter((s) => s.genre === g).map((s) => vCount(s.id)).sort((a, b) => b - a);
+    let keep;
+    if (top) { const line = live[vote.settings.target - 1]; keep = line === undefined ? live.length : live.filter((n) => n >= line).length; }
+    else keep = live.filter((n) => n > max).length;
+    out[g] = { total: live.length, keep, cut: live.length - keep };
+  });
+  return { top, max, out };
+}
+function drawRoundAdmin() {
+  const st = vote.settings;
+  $('round-admin-head').textContent = `End round ${st.round}`;
+  $('cut-target').textContent = st.target;
+  if (document.activeElement !== $('cut-max')) $('cut-max').value = Math.max(0, (st.cutoff || 3) - 1);
+  $('cut-max').disabled = $('cut-top').checked;
+  const p = cutPlan();
+  const line = (g, n) => `${g}: cuts ${n.cut} of ${n.total}, leaves ${n.keep}${n.keep < st.target ? ` (under ${st.target}!)` : ''}`;
+  $('cut-preview').textContent = `${line('Rock', p.out.rock)} · ${line('Country', p.out.country)}`;
+  const b = $('end-round-btn');
+  if (b.dataset.confirm !== '1') b.textContent = `End round ${st.round}`;
+}
+$('cut-max').addEventListener('input', async () => {
+  const max = Math.max(0, parseInt($('cut-max').value, 10) || 0);
+  drawRoundAdmin();
+  // keep everyone's "N+ votes stay in" text and the Results cut line in step
+  vote.settings.cutoff = max + 1;
+  $('vote-cutoff-text').textContent = max + 1;
+  clearTimeout(window.__cutSave);
+  window.__cutSave = setTimeout(() => sb.from('vote_settings').update({ cutoff: max + 1 }).eq('id', 1), 600);
+});
+$('cut-top').addEventListener('change', drawRoundAdmin);
+$('end-round-btn').addEventListener('click', async () => {
+  const b = $('end-round-btn');
+  const p = cutPlan();
+  if (b.dataset.confirm !== '1') {
+    b.dataset.confirm = '1';
+    b.textContent = `Tap again: cut ${p.out.rock.cut} rock + ${p.out.country.cut} country and reset votes`;
+    setTimeout(() => { b.dataset.confirm = ''; drawRoundAdmin(); }, 6000);
+    return;
+  }
+  b.dataset.confirm = ''; b.disabled = true; b.textContent = 'Ending round…';
+  const { data, error } = await sb.rpc('end_vote_round', p.top ? { keep_top: vote.settings.target } : { cut_max: p.max });
+  b.disabled = false;
+  if (error) { voteToast("Couldn't end the round: " + error.message); drawRoundAdmin(); return; }
+  await loadVotes();
+  drawVote();
+  voteToast(`Round ${data.ended} done. Cut ${data.cut_rock} rock and ${data.cut_country} country. ${data.left_rock} rock and ${data.left_country} country left. Votes reset.`);
+});

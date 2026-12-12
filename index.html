@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000000">
-  <meta name="build" content="1797098469">
+  <meta name="build" content="1797099192">
   <title>Members | Whiskey Peddler</title>
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1797098469">
+  <link rel="stylesheet" href="styles.css?v=1797099192">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -152,7 +152,7 @@
     <!-- Song vote -->
     <section id="view-songs" hidden>
       <div class="view-head"><h2 class="display">Song <span>Vote</span></h2></div>
-      <p class="muted small" style="margin-bottom:12px">Pick the songs for next year's set. <b id="vote-budget-text">30</b> votes per genre. Tap a song to vote, tap again to take it back. Songs with <b id="vote-cutoff-text">4</b>+ votes make the cut.</p>
+      <p class="muted small" style="margin-bottom:12px"><b class="vote-round" id="vote-round-text">Round 1 of 3</b> Pick the songs for next year's set. <b id="vote-budget-text">30</b> votes per genre. Tap a song to vote, tap again to take it back. Songs with <b id="vote-cutoff-text">3</b>+ votes stay in; the rest are cut when the round ends and everyone's votes reset. Swipe a song left to hide it just for you.</p>
       <p class="muted small" id="vote-status" role="status" aria-live="polite">Loading songs…</p>
 
       <div id="vote-main" hidden>
@@ -169,6 +169,7 @@
         <div id="vote-pane">
           <input type="search" id="vote-search" placeholder="Search songs or artists" aria-label="Search songs or artists" autocomplete="off">
           <label class="vote-check"><input type="checkbox" id="vote-mine"> Show only my votes</label>
+          <label class="vote-check" id="vote-hidden-wrap" hidden><input type="checkbox" id="vote-show-hidden"> Show songs I hid (<span id="vote-hidden-count">0</span>)</label>
           <div id="vote-new-wrap" hidden>
             <h3 class="vote-subhead">Just added</h3>
             <ul class="vote-list" id="vote-new"></ul>
@@ -198,6 +199,14 @@
             <div class="section-head" style="margin:0">
               <span id="vote-open-text"></span>
               <button class="btn sm" type="button" id="vote-open-btn"></button>
+            </div>
+            <div class="round-admin">
+              <div class="label" style="margin:16px 0 6px" id="round-admin-head">End round 1</div>
+              <label class="round-cut">Cut songs with <input type="number" id="cut-max" min="0" max="20" value="2" inputmode="numeric"> or fewer votes</label>
+              <label class="vote-check"><input type="checkbox" id="cut-top"> Final cut instead: keep the top <span id="cut-target">25</span> per genre (ties at the line stay)</label>
+              <p class="muted small" id="cut-preview"></p>
+              <button class="btn sm" type="button" id="end-round-btn">End round</button>
+              <p class="muted small" style="margin-top:8px">Saves this round's votes to history, cuts those songs, then clears everyone's votes and hidden songs and opens the next round.</p>
             </div>
           </div>
           <div class="vote-results">
@@ -303,6 +312,6 @@
   <div class="toast" id="vote-toast" role="alert" hidden></div>
   <div class="toast undo-toast" id="contact-toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 
-  <script type="module" src="app.js?v=1797098469"></script>
+  <script type="module" src="app.js?v=1797099192"></script>
 </body>
 </html>

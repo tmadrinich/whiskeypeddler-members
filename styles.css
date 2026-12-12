@@ -412,8 +412,19 @@ body:has(#view-contacts:not([hidden])) main { max-width: 1100px; }
 @media (max-width: 520px) { .fresh-pill { margin-left: 0; } }
 
 /* Song preview play button */
-.vote-li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1d1d1d; }
+.vote-li { position: relative; overflow: hidden; border-bottom: 1px solid #1d1d1d; background: var(--black); }
+.vote-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; background: var(--black); touch-action: pan-y; }
 .vote-li .vote-song { flex: 1; min-width: 0; border-bottom: 0; }
+.vote-swipe-act { position: absolute; top: 0; right: 0; bottom: 0; width: 96px; background: var(--gunmetal); color: var(--white); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; visibility: hidden; }
+.vote-li.swiping, .vote-li.open { background: var(--gunmetal); }
+.vote-li.swiping .vote-swipe-act, .vote-li.open .vote-swipe-act { visibility: visible; }
+.vote-li.arming, .vote-li.arming .vote-swipe-act { background: var(--orange); color: var(--black); }
+.vote-li.is-hidden .vote-song { opacity: 0.45; }
+.unhide-btn { flex: 0 0 auto; padding: 6px 12px; }
+.vote-round { display: inline-block; margin-right: 6px; color: var(--orange); text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; }
+.round-admin { border-top: 1px solid var(--gunmetal); margin-top: 14px; }
+.round-cut { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ash); }
+.round-cut input { width: 64px; text-align: center; }
 .song-play { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--gunmetal); border-radius: 50%; color: var(--cream); }
 .song-play:hover { border-color: var(--cream); }
 .song-play.is-playing { background: var(--orange); border-color: var(--orange); color: var(--black); }
