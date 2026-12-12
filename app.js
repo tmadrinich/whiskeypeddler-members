@@ -1698,3 +1698,5 @@ $('end-round-btn').addEventListener('click', async () => {
   drawVote();
   voteToast(`Round ${data.ended} done. Cut ${data.cut_rock} rock and ${data.cut_country} country. ${data.left_rock} rock and ${data.left_country} country left. Votes reset.`);
 });
+// Tapping anywhere outside an open song swipe closes it.
+document.addEventListener('pointerdown', (e) => { if (vSwipe.open && !e.target.closest('.vote-li.open')) closeVoteSwipes(); });
