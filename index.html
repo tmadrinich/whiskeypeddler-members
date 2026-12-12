@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000000">
-  <meta name="build" content="1797093749">
+  <meta name="build" content="1797094864">
   <title>Members | Whiskey Peddler</title>
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1797093749">
+  <link rel="stylesheet" href="styles.css?v=1797094864">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -28,8 +28,16 @@
       <button class="tab" data-view="songs">Songs</button>
     </nav>
     <div class="acct">
-      <button class="link-btn" id="account-link">Account</button>
-      <button class="link-btn" id="signout">Sign out</button>
+      <div class="acct-menu" id="acct-menu">
+        <button class="acct-btn" id="acct-btn" aria-label="Account menu" aria-haspopup="true" aria-expanded="false" aria-controls="acct-drop">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c0-4.4 3.8-7.5 8.5-7.5s8.5 3.1 8.5 7.5z" fill="currentColor"/></svg>
+        </button>
+        <div class="acct-drop" id="acct-drop" role="menu" hidden>
+          <div class="acct-who"><strong id="acct-name"></strong><span id="acct-mail"></span></div>
+          <button class="acct-item" id="account-link" role="menuitem">Account settings</button>
+          <button class="acct-item" id="signout" role="menuitem">Sign out</button>
+        </div>
+      </div>
       <button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="tabs"><span></span><span></span><span></span></button>
     </div>
   </header>
@@ -288,6 +296,6 @@
   </div>
   <div class="toast" id="vote-toast" role="alert" hidden></div>
 
-  <script type="module" src="app.js?v=1797093749"></script>
+  <script type="module" src="app.js?v=1797094864"></script>
 </body>
 </html>

@@ -52,15 +52,16 @@ function show(id) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === tab));
   window.scrollTo(0, 0);
   setMenu(false);
+  setAcctMenu(false);
   document.documentElement.style.setProperty('--topbar-h', $('topbar').offsetHeight + 'px');
   if (id !== 'view-songs') stopVoteRefresh();
 }
-// Phone menu (tabs fold into a menu button under Account / Sign out)
+// Phone menu (tabs fold into a menu button next to the account icon)
 function setMenu(open) {
   $('topbar').classList.toggle('menu-open', open);
   $('menu-btn').setAttribute('aria-expanded', String(open));
 }
-$('menu-btn').addEventListener('click', () => setMenu(!$('topbar').classList.contains('menu-open')));
+$('menu-btn').addEventListener('click', () => { setAcctMenu(false); setMenu(!$('topbar').classList.contains('menu-open')); });
 // A link to a page here (e.g. #/songs) survives the sign-in round trip.
 const NEXT_KEY = 'wpb-next';
 try { if (/^#\/[a-z]/.test(location.hash)) localStorage.setItem(NEXT_KEY, location.hash); } catch (e) {}
@@ -128,7 +129,25 @@ async function sendMagicLink(email) {
 }
 
 /* ---------- Account / password ---------- */
-$('account-link').addEventListener('click', () => { location.hash = '#/account'; });
+// Person icon in the top bar opens a small menu: Account settings / Sign out
+function setAcctMenu(open) {
+  $('acct-drop').hidden = !open;
+  $('acct-btn').setAttribute('aria-expanded', String(open));
+  $('acct-menu').classList.toggle('open', open);
+  if (open && state.me) {
+    $('acct-name').textContent = state.me.name || '';
+    $('acct-mail').textContent = state.me.email || '';
+  }
+}
+$('acct-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('acct-drop').hidden;
+  if (open) setMenu(false);
+  setAcctMenu(open);
+});
+document.addEventListener('click', (e) => { if (!$('acct-menu').contains(e.target)) setAcctMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setAcctMenu(false); });
+$('account-link').addEventListener('click', () => { setAcctMenu(false); location.hash = '#/account'; });
 function renderAccount() {
   show('view-account');
   $('account-email').textContent = `Signed in as ${state.me.name} (${state.me.email})`;
@@ -154,6 +173,7 @@ $('password-form').addEventListener('submit', async (e) => {
 });
 
 $('signout').addEventListener('click', async () => {
+  setAcctMenu(false);
   await sb.auth.signOut();
   state.me = null;
   show('login');
