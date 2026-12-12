@@ -1329,14 +1329,15 @@ function drawContacts() {
     const phones = (c.phone || '').match(/\d{3}[-. ]?\d{3}[-. ]?\d{4}/g) || [];
     const emails = (c.email || '').split(/[;,]\s*/).filter(Boolean);
     const phoneHtml = phones.length ? phones.map((p) => `<a href="tel:${p.replace(/\D/g, '')}">${esc(p)}</a>`).join('<br>') : esc(c.phone || '');
-    return `<div class="ct-row${admin ? ' editable' : ''}" ${admin ? `data-c-edit="${c.id}"` : ''}>
+    const swipe = admin && segOf(c) === 'lead';
+    return `${swipe ? `<div class="ct-swipe" data-swipe="${c.id}"><button class="ct-swipe-del" data-swipe-del="${c.id}" tabindex="-1">Delete</button>` : ''}<div class="ct-row${admin ? ' editable' : ''}" ${admin ? `data-c-edit="${c.id}"` : ''}>
       <div class="ct-venue"><div class="venue">${esc(c.venue)}</div><div class="muted small">${[c.city, c.type].filter(Boolean).map(esc).join(' · ')}</div></div>
       <div class="ct-name">${esc(c.contact_name || '')}</div>
       <div class="ct-phone">${phoneHtml}</div>
       <div class="ct-email">${emails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join('<br>')}</div>
       <div class="ct-last">${(() => { const lp = lastPlayed(c); return lp ? `<span class="ct-mlabel">Last played </span>${parseYmd(lp).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })}` : ''; })()}</div>
       <div class="ct-status">${c.status ? `<span class="tag ${st === 'booked' ? 'ok' : st === 'progress' ? 'due' : ''}">${esc(c.status)}</span>` : ''}</div>
-    </div>`; }).join('');
+    </div>${swipe ? '</div>' : ''}`; }).join('');
   $('contact-list').innerHTML = list.length ? `<div class="ct-table"><div class="ct-row ct-headrow">${Object.entries(CONTACT_SORTS).map(([k, o]) => `<button class="ct-sort${k === 'status' ? ' ct-status' : ''}${contacts.sort === k ? ' on' : ''}" data-csort="${k}">${o.label}<span class="arrow">${contacts.sort === k ? (contacts.dir > 0 ? '▲' : '▼') : ''}</span></button>`).join('')}</div>${rows}</div>`
     : `<div class="empty">${contacts.seg === 'lead' && !q && contacts.stat === 'all' ? 'No leads yet. Add one with + Add contact.' : 'No contacts here.'}</div>`;
 }
@@ -1353,6 +1354,10 @@ document.querySelectorAll('[data-cseg]').forEach((b) => b.addEventListener('clic
 document.querySelectorAll('[data-cstat]').forEach((b) => b.addEventListener('click', () => { contacts.stat = b.dataset.cstat; drawContacts(); }));
 $('new-contact').addEventListener('click', () => { contacts.editing = 'new'; drawContacts(); window.scrollTo(0, 0); });
 $('view-contacts').addEventListener('click', async (e) => {
+  if (swipeState.justSwiped) { swipeState.justSwiped = false; e.stopPropagation(); return; }
+  const sd = e.target.closest('[data-swipe-del]');
+  if (sd) { deleteLead(sd.dataset.swipeDel); return; }
+  if (swipeState.open && !e.target.closest('.ct-swipe.open')) { closeSwipes(); return; }
   const so = e.target.closest('[data-csort]');
   if (so) { setContactSort(so.dataset.csort); return; }
   const ed = e.target.closest('[data-c-edit]');
@@ -1382,3 +1387,74 @@ $('view-contacts').addEventListener('submit', async (e) => {
   if (segOf(data) !== contacts.seg) { contacts.seg = segOf(data); contacts.stat = 'all'; }
   drawContacts();
 });
+
+/* ---------- Swipe left to delete a lead (admins), like email ----------
+   Drag a lead row left: past halfway deletes it; a shorter drag reveals a Delete button.
+   Every delete shows an Undo toast for 6 seconds. */
+const SWIPE_BTN = 96;
+const swipeState = { el: null, row: null, x0: 0, y0: 0, base: 0, dx: 0, active: false, open: null, justSwiped: false };
+function setSwipeX(row, x, animate) { row.style.transition = animate ? 'transform .18s ease' : 'none'; row.style.transform = x ? `translateX(${x}px)` : ''; }
+function closeSwipes() {
+  document.querySelectorAll('.ct-swipe.open').forEach((w) => { w.classList.remove('open'); setSwipeX(w.querySelector('.ct-row'), 0, true); });
+  swipeState.open = null;
+}
+$('contact-list').addEventListener('pointerdown', (e) => {
+  const w = e.target.closest('.ct-swipe');
+  if (!w || e.target.closest('a, button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (swipeState.open && swipeState.open !== w) closeSwipes();
+  Object.assign(swipeState, { el: w, row: w.querySelector('.ct-row'), x0: e.clientX, y0: e.clientY, base: w.classList.contains('open') ? -SWIPE_BTN : 0, dx: 0, active: false });
+});
+$('contact-list').addEventListener('pointermove', (e) => {
+  const st = swipeState; if (!st.el) return;
+  const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+  if (!st.active) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st.el = null; return; } // vertical scroll wins
+    if (Math.abs(dx) < 10) return;
+    st.active = true;
+    try { st.el.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  st.dx = Math.min(0, Math.max(-st.el.offsetWidth, st.base + dx));
+  st.el.classList.toggle('arming', st.dx < -st.el.offsetWidth / 2);
+  setSwipeX(st.row, st.dx, false);
+});
+function endSwipe() {
+  const st = swipeState; if (!st.el) return;
+  const w = st.el; st.el = null;
+  if (!st.active) return;
+  st.justSwiped = true; setTimeout(() => { st.justSwiped = false; }, 50);
+  w.classList.remove('arming');
+  if (st.dx < -w.offsetWidth / 2) { setSwipeX(st.row, -w.offsetWidth, true); deleteLead(w.dataset.swipe); return; }
+  if (st.dx < -SWIPE_BTN / 2) { w.classList.add('open'); st.open = w; setSwipeX(st.row, -SWIPE_BTN, true); }
+  else { w.classList.remove('open'); if (st.open === w) st.open = null; setSwipeX(st.row, 0, true); }
+}
+$('contact-list').addEventListener('pointerup', endSwipe);
+$('contact-list').addEventListener('pointercancel', endSwipe);
+
+let undoTimer;
+async function deleteLead(id) {
+  const c = contacts.list.find((x) => x.id === id);
+  if (!c) return;
+  swipeState.open = null;
+  contacts.list = contacts.list.filter((x) => x.id !== id);
+  drawContacts();
+  const { error } = await sb.from('contacts').delete().eq('id', id);
+  if (error) {
+    contacts.list = contacts.list.concat(c).sort((a, b) => a.venue.localeCompare(b.venue)); drawContacts();
+    showUndo(`Couldn't delete ${c.venue}: ${error.message}`, null); return;
+  }
+  showUndo(`Deleted ${c.venue}`, async () => {
+    const { data, error: e2 } = await sb.from('contacts').insert(c).select().single();
+    if (e2) { showUndo("Couldn't undo: " + e2.message, null); return; }
+    contacts.list = contacts.list.concat(data).sort((a, b) => a.venue.localeCompare(b.venue)); drawContacts();
+  });
+}
+function showUndo(text, onUndo) {
+  const t = $('contact-toast');
+  t.querySelector('span').textContent = text;
+  const b = t.querySelector('button');
+  b.hidden = !onUndo;
+  b.onclick = () => { t.hidden = true; clearTimeout(undoTimer); if (onUndo) onUndo(); };
+  t.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { t.hidden = true; }, 6000);
+}
