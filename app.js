@@ -38,6 +38,13 @@ const state = {
 };
 
 // Song vote state (see Song vote section)
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>';
+const preview = { id: null, loading: false, audio: new Audio(), urls: {} };
+preview.audio.preload = 'none';
+preview.audio.addEventListener('ended', () => { preview.id = null; drawSongList(); });
+preview.audio.addEventListener('error', () => { if (preview.id) { voteToast('That preview wouldn’t play.'); preview.id = null; drawSongList(); } });
+
 const vote = {
   loaded: false, songs: [], votes: [], voters: [], as: null, tab: 'rock', busy: new Set(), timer: null,
   settings: { votes_per_genre: 30, cutoff: 4, voting_open: true },
@@ -54,7 +61,7 @@ function show(id) {
   setMenu(false);
   setAcctMenu(false);
   document.documentElement.style.setProperty('--topbar-h', $('topbar').offsetHeight + 'px');
-  if (id !== 'view-songs') stopVoteRefresh();
+  if (id !== 'view-songs') { stopVoteRefresh(); if (preview.id) { preview.audio.pause(); preview.id = null; } }
 }
 // Phone menu (tabs fold into a menu button next to the account icon)
 function setMenu(open) {
@@ -1048,7 +1055,7 @@ const myVoters = () => vote.voters.filter((v) => v.login_email === state.me.emai
 
 async function loadVotes() {
   const [s, v, st, vv] = await Promise.all([
-    sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at'),
+    sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at, itunes_id'),
     sb.from('votes').select('song_id, voter').limit(5000),
     sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open').eq('id', 1).maybeSingle(),
     sb.from('vote_voters').select('name, login_email, sort').order('sort'),
@@ -1121,12 +1128,14 @@ function drawVote() {
 function songRow(s) {
   const voted = iVoted(s.id);
   const sub = [s.artist, s.note ? '“' + s.note + '”' : null].filter(Boolean).join(' · ');
-  return `<li><button type="button" class="vote-song${voted ? ' is-voted' : ''}" data-song="${s.id}" aria-pressed="${voted}"
+  const playing = preview.id === s.id;
+  return `<li class="vote-li"><button type="button" class="vote-song${voted ? ' is-voted' : ''}" data-song="${s.id}" aria-pressed="${voted}"
     ${vote.busy.has(s.id) || !vote.settings.voting_open ? 'disabled' : ''}>
     <span class="vote-mark" aria-hidden="true">${voted ? '✓' : ''}</span>
     <span class="vote-text"><span class="song-title">${esc(s.title)}</span>${sub ? `<span class="song-artist">${esc(sub)}</span>` : ''}</span>
     ${s.added_by ? '<span class="song-tag">New</span>' : ''}
-  </button></li>`;
+  </button><button type="button" class="song-play${playing ? ' is-playing' : ''}${playing && preview.loading ? ' is-loading' : ''}" data-play="${s.id}"
+    aria-label="${playing ? 'Stop' : 'Play'} preview of ${esc(s.title)}">${playing && !preview.loading ? PAUSE_ICON : PLAY_ICON}</button></li>`;
 }
 
 function drawSongList() {
@@ -1197,6 +1206,8 @@ function voteToast(text) {
 }
 
 ['vote-new', 'vote-list'].forEach((id) => $(id).addEventListener('click', (e) => {
+  const p = e.target.closest('[data-play]');
+  if (p) { togglePreview(p.dataset.play); return; }
   const b = e.target.closest('[data-song]');
   if (b) toggleVote(b.dataset.song);
 }));
@@ -1467,4 +1478,44 @@ function showUndo(text, onUndo) {
   t.hidden = false;
   clearTimeout(undoTimer);
   undoTimer = setTimeout(() => { t.hidden = true; }, 6000);
+}
+
+/* ---------- Song previews (30-second clips from Apple / iTunes) ----------
+   vote_songs.itunes_id holds the matched Apple track. The clip URL is looked up when
+   someone taps play (links can change, so they aren't stored). Songs without a match
+   are searched by title + artist on the spot. One clip plays at a time. */
+async function previewUrl(s) {
+  if (preview.urls[s.id] !== undefined) return preview.urls[s.id];
+  let url = null;
+  try {
+    if (s.itunes_id) {
+      const j = await (await fetch(`https://itunes.apple.com/lookup?id=${s.itunes_id}&country=US`)).json();
+      url = j.results && j.results[0] && j.results[0].previewUrl || null;
+    }
+    if (!url) {
+      const title = s.title.replace(/\s*\([^)]*version\)/i, '');
+      const artist = (s.artist || '').replace(/\s*\(.*$/, '').split(/\s+(?:ft\.?|feat\.?|&)\s+|,/i)[0];
+      const j = await (await fetch('https://itunes.apple.com/search?entity=song&limit=10&country=US&term=' + encodeURIComponent(`${title} ${artist}`.trim()))).json();
+      const t = vNorm(title).slice(0, 12), a = vNorm(artist).slice(0, 6);
+      const hit = (j.results || []).find((x) => x.previewUrl && vNorm(x.trackName).startsWith(t) && (!a || vNorm(x.artistName).includes(a)));
+      url = hit ? hit.previewUrl : null;
+    }
+  } catch (e) { url = null; }
+  preview.urls[s.id] = url;
+  return url;
+}
+
+async function togglePreview(id) {
+  if (preview.id === id) { preview.audio.pause(); preview.id = null; drawSongList(); return; }
+  const s = vote.songs.find((x) => x.id === id);
+  if (!s) return;
+  preview.audio.pause();
+  preview.id = id; preview.loading = true; drawSongList();
+  const url = await previewUrl(s);
+  if (preview.id !== id) return; // tapped something else meanwhile
+  preview.loading = false;
+  if (!url) { preview.id = null; drawSongList(); voteToast(`No preview found for ${s.title}.`); return; }
+  preview.audio.src = url;
+  try { await preview.audio.play(); } catch (e) { preview.id = null; voteToast('Tap play again to start the preview.'); }
+  drawSongList();
 }
