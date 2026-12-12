@@ -1060,7 +1060,7 @@ async function loadVotes() {
   const [s, v, st, vv] = await Promise.all([
     sb.from('vote_songs').select('id, title, artist, genre, note, added_by, created_at, itunes_id, out_round'),
     sb.from('votes').select('song_id, voter').limit(5000),
-    sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open, round, rounds_total, target').eq('id', 1).maybeSingle(),
+    sb.from('vote_settings').select('votes_per_genre, cutoff, voting_open, round, rounds_total, target, carry_votes').eq('id', 1).maybeSingle(),
     sb.from('vote_voters').select('name, login_email, sort').order('sort'),
   ]);
   const err = s.error || v.error || st.error || vv.error;
@@ -1124,6 +1124,9 @@ function drawVote() {
   $('vote-cutoff-text').textContent = vote.settings.cutoff;
   const st = vote.settings;
   $('vote-round-text').textContent = st.round > st.rounds_total ? `Round ${st.round}` : `Round ${st.round} of ${st.rounds_total}`;
+  $('vote-reset-text').textContent = st.carry_votes
+    ? 'the rest are cut when the round ends, and votes on cut songs come back to you. Your other votes carry over.'
+    : "the rest are cut when the round ends and everyone's votes reset.";
   $('left-rock').textContent = votesLeft('rock');
   $('left-country').textContent = votesLeft('country');
   document.querySelectorAll('[data-vtab]').forEach((b) => b.classList.toggle('active', b.dataset.vtab === vote.tab));
@@ -1658,6 +1661,10 @@ function drawRoundAdmin() {
   $('round-admin-head').textContent = `End round ${st.round}`;
   $('cut-target').textContent = st.target;
   if (document.activeElement !== $('cut-max')) $('cut-max').value = Math.max(0, (st.cutoff || 3) - 1);
+  $('cut-keep').checked = !!st.carry_votes;
+  $('cut-help').textContent = st.carry_votes
+    ? "Saves this round's votes to history, cuts those songs and gives back only the votes on them. Everyone's other votes and hidden songs carry into the next round."
+    : "Saves this round's votes to history, cuts those songs, then clears everyone's votes and hidden songs and opens the next round.";
   $('cut-max').disabled = $('cut-top').checked;
   const p = cutPlan();
   const line = (g, n) => `${g}: cuts ${n.cut} of ${n.total}, leaves ${n.keep}${n.keep < st.target ? ` (under ${st.target}!)` : ''}`;
@@ -1680,24 +1687,32 @@ $('cut-max').addEventListener('input', async () => {
 });
 $('cut-top').addEventListener('change', drawRoundAdmin);
 $('cut-force').addEventListener('change', drawRoundAdmin);
+$('cut-keep').addEventListener('change', async (e) => {
+  vote.settings.carry_votes = e.target.checked;
+  drawVote();
+  const { error } = await sb.from('vote_settings').update({ carry_votes: e.target.checked }).eq('id', 1);
+  if (error) voteToast("Couldn't save: " + error.message);
+});
 $('end-round-btn').addEventListener('click', async () => {
   const b = $('end-round-btn');
   const p = cutPlan();
   if (b.dataset.confirm !== '1') {
     b.dataset.confirm = '1';
-    b.textContent = `Tap again: cut ${p.out.rock.cut} rock + ${p.out.country.cut} country and reset votes`;
+    b.textContent = `Tap again: cut ${p.out.rock.cut} rock + ${p.out.country.cut} country${vote.settings.carry_votes ? '' : ' and reset votes'}`;
     setTimeout(() => { b.dataset.confirm = ''; drawRoundAdmin(); }, 6000);
     return;
   }
   b.dataset.confirm = ''; b.disabled = true; b.textContent = 'Ending round…';
   const force = $('cut-force').checked;
-  const { data, error } = await sb.rpc('end_vote_round', p.top ? { keep_top: vote.settings.target, force } : { cut_max: p.max, force });
+  const keep_votes = !!vote.settings.carry_votes;
+  const { data, error } = await sb.rpc('end_vote_round', p.top ? { keep_top: vote.settings.target, force, keep_votes } : { cut_max: p.max, force, keep_votes });
   $('cut-force').checked = false;
   b.disabled = false;
   if (error) { voteToast("Couldn't end the round: " + error.message); drawRoundAdmin(); return; }
   await loadVotes();
   drawVote();
-  voteToast(`Round ${data.ended} done. Cut ${data.cut_rock} rock and ${data.cut_country} country. ${data.left_rock} rock and ${data.left_country} country left. Votes reset.`);
+  voteToast(`Round ${data.ended} done. Cut ${data.cut_rock} rock and ${data.cut_country} country. ${data.left_rock} rock and ${data.left_country} country left. ` +
+    (data.kept_votes ? `${data.returned} votes on cut songs given back; other votes carry over.` : 'Votes reset.'));
 });
 // Tapping anywhere outside an open song swipe closes it.
 document.addEventListener('pointerdown', (e) => { if (vSwipe.open && !e.target.closest('.vote-li.open')) closeVoteSwipes(); });
