@@ -1175,6 +1175,7 @@ function drawResults() {
   $('vote-open-text').textContent = open ? 'Voting is open.' : 'Voting is closed.';
   $('vote-open-btn').textContent = open ? 'Close voting' : 'Reopen voting';
   $('vote-admin').hidden = state.me.role !== 'admin';
+  drawProgress();
   if (state.me.role === 'admin') drawRoundAdmin();
   ['rock', 'country'].forEach((g) => {
     const ranked = vote.songs.filter((s) => s.genre === g).map((s) => ({ s, n: vCount(s.id) }))
@@ -1630,6 +1631,27 @@ function cutPlan() {
   });
   return { top, max, out };
 }
+// Who still has votes to use this round. A voter is "required" when they're the main person on their
+// login (lowest sort on that email); partners voting through someone else's login are optional.
+function voteProgress() {
+  const firstOnLogin = {};
+  [...vote.voters].sort((a, b) => a.sort - b.sort).forEach((v) => { if (!(v.login_email in firstOnLogin)) firstOnLogin[v.login_email] = v.name; });
+  const need = (g) => Math.min(vote.settings.votes_per_genre, vote.songs.filter((s) => s.genre === g).length);
+  const ids = new Set(vote.songs.map((s) => s.id));
+  return [...vote.voters].sort((a, b) => a.sort - b.sort).map((v) => {
+    const used = (g) => vote.votes.filter((x) => x.voter === v.name && ids.has(x.song_id) && vGenre(x.song_id) === g).length;
+    const r = { name: v.name, required: firstOnLogin[v.login_email] === v.name,
+      rock: used('rock'), country: used('country'), needRock: need('rock'), needCountry: need('country') };
+    r.done = r.rock >= r.needRock && r.country >= r.needCountry;
+    return r;
+  });
+}
+function drawProgress() {
+  const p = voteProgress();
+  $('vote-progress-list').innerHTML = p.map((r) => `<li class="${r.done ? 'is-done' : ''}">
+    <span class="pg-name">${r.done ? '✓ ' : ''}${esc(r.name)}${r.required ? '' : ' <span class="muted small">(optional)</span>'}</span>
+    <span class="pg-n">Rock ${r.rock}/${r.needRock}</span><span class="pg-n">Country ${r.country}/${r.needCountry}</span></li>`).join('');
+}
 function drawRoundAdmin() {
   const st = vote.settings;
   $('round-admin-head').textContent = `End round ${st.round}`;
@@ -1638,8 +1660,12 @@ function drawRoundAdmin() {
   $('cut-max').disabled = $('cut-top').checked;
   const p = cutPlan();
   const line = (g, n) => `${g}: cuts ${n.cut} of ${n.total}, leaves ${n.keep}${n.keep < st.target ? ` (under ${st.target}!)` : ''}`;
-  $('cut-preview').textContent = `${line('Rock', p.out.rock)} · ${line('Country', p.out.country)}`;
+  const waiting = voteProgress().filter((r) => r.required && !r.done).map((r) => r.name);
+  const force = $('cut-force').checked;
+  $('cut-preview').textContent = `${line('Rock', p.out.rock)} · ${line('Country', p.out.country)}` +
+    (waiting.length ? ` · Waiting on ${waiting.join(', ')} to use all their votes${force ? ' (ending anyway)' : ''}.` : ' · Everyone with a login is done.');
   const b = $('end-round-btn');
+  b.disabled = waiting.length > 0 && !force;
   if (b.dataset.confirm !== '1') b.textContent = `End round ${st.round}`;
 }
 $('cut-max').addEventListener('input', async () => {
@@ -1652,6 +1678,7 @@ $('cut-max').addEventListener('input', async () => {
   window.__cutSave = setTimeout(() => sb.from('vote_settings').update({ cutoff: max + 1 }).eq('id', 1), 600);
 });
 $('cut-top').addEventListener('change', drawRoundAdmin);
+$('cut-force').addEventListener('change', drawRoundAdmin);
 $('end-round-btn').addEventListener('click', async () => {
   const b = $('end-round-btn');
   const p = cutPlan();
@@ -1662,7 +1689,9 @@ $('end-round-btn').addEventListener('click', async () => {
     return;
   }
   b.dataset.confirm = ''; b.disabled = true; b.textContent = 'Ending round…';
-  const { data, error } = await sb.rpc('end_vote_round', p.top ? { keep_top: vote.settings.target } : { cut_max: p.max });
+  const force = $('cut-force').checked;
+  const { data, error } = await sb.rpc('end_vote_round', p.top ? { keep_top: vote.settings.target, force } : { cut_max: p.max, force });
+  $('cut-force').checked = false;
   b.disabled = false;
   if (error) { voteToast("Couldn't end the round: " + error.message); drawRoundAdmin(); return; }
   await loadVotes();

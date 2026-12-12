@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000000">
-  <meta name="build" content="1797099192">
+  <meta name="build" content="1797099399">
   <title>Members | Whiskey Peddler</title>
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1797099192">
+  <link rel="stylesheet" href="styles.css?v=1797099399">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -204,10 +204,16 @@
               <div class="label" style="margin:16px 0 6px" id="round-admin-head">End round 1</div>
               <label class="round-cut">Cut songs with <input type="number" id="cut-max" min="0" max="20" value="2" inputmode="numeric"> or fewer votes</label>
               <label class="vote-check"><input type="checkbox" id="cut-top"> Final cut instead: keep the top <span id="cut-target">25</span> per genre (ties at the line stay)</label>
+              <label class="vote-check"><input type="checkbox" id="cut-force"> End anyway, even if someone hasn't used all their votes</label>
               <p class="muted small" id="cut-preview"></p>
               <button class="btn sm" type="button" id="end-round-btn">End round</button>
               <p class="muted small" style="margin-top:8px">Saves this round's votes to history, cuts those songs, then clears everyone's votes and hidden songs and opens the next round.</p>
             </div>
+          </div>
+          <div class="card" id="vote-progress" style="margin-bottom:14px">
+            <div class="label">Who's done this round</div>
+            <p class="muted small" style="margin:-4px 0 8px">Everyone with their own login uses all their votes before the round ends. Partners voting on someone's login are optional.</p>
+            <ul class="progress-list" id="vote-progress-list"></ul>
           </div>
           <div class="vote-results">
             <div><h3 class="display sm">Rock</h3><ol class="result-list" id="results-rock"></ol></div>
@@ -312,6 +318,6 @@
   <div class="toast" id="vote-toast" role="alert" hidden></div>
   <div class="toast undo-toast" id="contact-toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 
-  <script type="module" src="app.js?v=1797099192"></script>
+  <script type="module" src="app.js?v=1797099399"></script>
 </body>
 </html>
