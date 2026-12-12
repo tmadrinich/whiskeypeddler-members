@@ -1206,8 +1206,9 @@ async function toggleVote(id) {
   drawVote();
   const { error } = voted
     ? await sb.from('votes').delete().eq('song_id', id).eq('voter', me)
-    : await sb.from('votes').insert({ song_id: id, voter: me });
-  if (error) {
+    // upsert + ignoreDuplicates: if the same vote gets sent twice (phones sometimes resend), the repeat is a no-op
+    : await sb.from('votes').upsert({ song_id: id, voter: me }, { onConflict: 'song_id,voter', ignoreDuplicates: true });
+  if (error && error.code !== '23505') {
     if (voted) vote.votes.push({ song_id: id, voter: me });
     else vote.votes = vote.votes.filter((v) => !(v.song_id === id && v.voter === me));
     voteToast(error.message);
