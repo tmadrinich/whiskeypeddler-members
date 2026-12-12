@@ -239,6 +239,7 @@ label.upload-btn { display: inline-block; margin: 0; cursor: pointer; color: var
 .alert.owed { grid-column: 1 / -1; margin-bottom: 0; }
 .stat .v.sm { font-size: 16px; }
 .stat .s { font-size: 11px; color: var(--ash); }
+.stat.total { grid-column: 1 / -1; border-color: var(--orange); }
 .pay-row { margin-bottom: 8px; padding: 14px; }
 .pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .pay-title { display: flex; flex-direction: column; color: var(--white); text-decoration: none; }

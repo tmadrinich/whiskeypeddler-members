@@ -894,7 +894,8 @@ function renderPayments() {
   $('pay-stats').innerHTML = `
     <div class="stat"><div class="k">Deposits due</div><div class="v">${money(sum(depOut, 'depositAmt'))}</div><div class="s">${depOut.length} gig${depOut.length === 1 ? '' : 's'}</div></div>
     <div class="stat"><div class="k">Balances due</div><div class="v">${money(sum(balOut, 'balance'))}</div><div class="s">${balOut.length} gig${balOut.length === 1 ? '' : 's'}</div></div>
-    <div class="stat"><div class="k">Deposits in</div><div class="v">${money(sum(infos, 'depositIn'))}</div><div class="s">received so far</div></div>`;
+    <div class="stat"><div class="k">Deposits in</div><div class="v">${money(sum(infos, 'depositIn'))}</div><div class="s">received so far</div></div>
+    <div class="stat total"><div class="k">Total</div><div class="v">${money(sum(balOut, 'balance') + sum(infos, 'depositIn'))}</div><div class="s">still due + received (a gig's balance already includes its unpaid deposit)</div></div>`;
   const groups = {
     open: infos.filter(([, p]) => !p.settled),
     deposit: depOut,
