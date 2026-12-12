@@ -1411,6 +1411,7 @@ $('contact-list').addEventListener('pointermove', (e) => {
     if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st.el = null; return; } // vertical scroll wins
     if (Math.abs(dx) < 10) return;
     st.active = true;
+    st.el.classList.add('swiping');
     try { st.el.setPointerCapture(e.pointerId); } catch (_) {}
   }
   st.dx = Math.min(0, Math.max(-st.el.offsetWidth, st.base + dx));
@@ -1422,7 +1423,7 @@ function endSwipe() {
   const w = st.el; st.el = null;
   if (!st.active) return;
   st.justSwiped = true; setTimeout(() => { st.justSwiped = false; }, 50);
-  w.classList.remove('arming');
+  w.classList.remove('arming', 'swiping');
   if (st.dx < -w.offsetWidth / 2) { setSwipeX(st.row, -w.offsetWidth, true); deleteLead(w.dataset.swipe); return; }
   if (st.dx < -SWIPE_BTN / 2) { w.classList.add('open'); st.open = w; setSwipeX(st.row, -SWIPE_BTN, true); }
   else { w.classList.remove('open'); if (st.open === w) st.open = null; setSwipeX(st.row, 0, true); }
