@@ -25,6 +25,7 @@ const state = {
   me: null,          // members row for the signed-in user
   members: [],
   blackouts: [],     // {id, member_email, day, note}
+  family: [],        // family_birthdays: partners & kids {name, birthday 'MM-DD'}
   gigs: [],
   month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   when: 'upcoming',
@@ -193,12 +194,13 @@ async function boot(session) {
   if (!session) { show('login'); return; }
   show('loading');
   const email = (session.user.email || '').toLowerCase();
-  const [m, b, g, t, f] = await Promise.all([
+  const [m, b, g, t, f, fam] = await Promise.all([
     sb.from('members').select('*').order('sort'),
     sb.from('blackouts').select('id, member_email, day, note'),
     sb.from('gigs').select('*').order('gig_date'),
     sb.from('gig_tasks').select('*'),
     sb.from('fund_entries').select('*').order('entry_date'),
+    sb.from('family_birthdays').select('name, birthday'),
   ]);
   const err = m.error || b.error || g.error || t.error || f.error;
   if (err) {
@@ -217,6 +219,7 @@ async function boot(session) {
   state.gigs = g.data;
   state.tasks = t.data;
   state.fund = f.data;
+  state.family = fam.error ? [] : fam.data;
   document.body.classList.toggle('is-admin', state.me.role === 'admin');
   document.body.classList.toggle('is-voter', state.me.role === 'voter');
   checkForUpdate();
@@ -300,7 +303,8 @@ function holidaysFor(y) {
   return (holidayCache[y] = map);
 }
 const holidaysOn = (day) => holidaysFor(Number(day.slice(0, 4)))[day] || [];
-const birthdaysOn = (day) => state.members.filter((m) => m.birthday && m.birthday === day.slice(5));
+// Names with a birthday on this day: band members, Amber, and family (partners & kids)
+const birthdaysOn = (day) => [...state.members, ...state.family].filter((m) => m.birthday && m.birthday === day.slice(5)).map((m) => m.name);
 
 /* ---------- Calendar ---------- */
 const memberByEmail = (e) => state.members.find((m) => m.email === e);
@@ -328,7 +332,7 @@ function renderCalendar() {
       ${gigs.map((g) => `<span class="ev ${g.act === 'mm' ? 'mm' : 'gig'}">${esc(g.venue)}</span>`).join('')}
       ${outs.length ? `<span class="ev out${mine ? ' me' : ''}">${esc(initials.join(' '))}</span>` : ''}
       ${holidaysOn(key).map((h) => `<span class="daytag">${esc(h)}</span>`).join('')}
-      ${birthdaysOn(key).map((m) => `<span class="daytag">🎂 ${esc(m.name)}</span>`).join('')}
+      ${birthdaysOn(key).map((n) => `<span class="daytag">🎂 ${esc(n)}</span>`).join('')}
     </button>`;
   }
   $('cal-grid').innerHTML = html;
@@ -383,7 +387,7 @@ function openDay(day) {
   const outs = outsOn(day);
   const isAdmin = state.me.role === 'admin';
   const gigs = gigsOn(day);
-  const flags = [...holidaysOn(day), ...birthdaysOn(day).map((m) => `🎂 ${m.name}'s birthday`)];
+  const flags = [...holidaysOn(day), ...birthdaysOn(day).map((n) => `🎂 ${n}'s birthday`)];
   let html = flags.length ? `<div class="flags">${flags.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : '';
   html += gigs.map((g) => `<a class="gigbox${g.act === 'mm' ? ' mm' : ''}" href="#/gig/${g.id}" data-close>
       <span class="gb-k">${g.act === 'mm' ? 'Matt Mueller show' : 'Gig booked'}</span>
@@ -550,7 +554,7 @@ function renderGigs() {
     return `${yearHead}<a class="gig-row" href="#/gig/${g.id}" style="text-decoration:none;color:inherit">
       <div class="datebox${g.act === 'mm' ? ' mm' : ''}"><div class="mo">${MONTHS[d.getMonth()]}</div><div class="dd">${d.getDate()}</div><div class="dw">${DOW[d.getDay()]}</div></div>
       <div>${g.act === 'mm' ? '<div class="act-label">Matt Mueller</div>' : ''}<div class="venue">${esc(g.venue)}</div><div class="muted small">${esc(g.city || '')}${g.set_times ? ' · ' + esc(g.set_times) : ''}</div>
-      ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
+      ${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((n) => `🎂 ${n}`)].map((f) => `<span class="daytag inline">${esc(f)}</span>`).join('')}
       ${g.act === 'mm' ? '' : g.archived ? '<span class="tag">Archived</span>' : (() => { const pr = progress(g); return `<div class="prog ${pr.complete ? 'done' : ''}"><span class="bar"><i style="width:${Math.round(pr.done / pr.total * 100)}%"></i></span>${pr.complete ? 'Complete' : `${pr.label} ${pr.done}/${pr.total}`}</div>`; })()}
       ${c.length ? `<span class="warn">${c.map((m) => esc(m.name)).join(', ')} marked out</span>` : ''}</div>
     </a>`;
@@ -604,7 +608,7 @@ function renderGig(id) {
   const fact = (k, v, full) => v ? `<div class="fact${full ? ' full' : ''}"><div class="k">${k}</div><div>${v}</div></div>` : '';
   const amber = state.members.find((m) => m.role === 'admin' && !m.plays);
   $('gig-detail').innerHTML = `
-    <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((m) => `🎂 ${m.name}'s birthday`)].map((f) => ' · ' + esc(f)).join('')}</div>
+    <div class="detail-head"><div class="when">${esc(longDate(g.gig_date))}${[...holidaysOn(g.gig_date), ...birthdaysOn(g.gig_date).map((n) => `🎂 ${n}'s birthday`)].map((f) => ' · ' + esc(f)).join('')}</div>
       ${isMM ? '<div class="act-label">Matt Mueller show</div>' : ''}<h2 class="display">${esc(g.venue)}</h2>${g.city ? `<div class="muted">${esc(g.city)}</div>` : ''}</div>
     ${c.length ? `<div class="alert">Heads up: ${c.map((m) => esc(m.name)).join(', ')} marked this date as can't play.</div>` : ''}
     <div class="facts">
