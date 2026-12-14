@@ -310,7 +310,7 @@ const gigsOn = (day) => state.gigs.filter((g) => g.gig_date === day);
 function renderCalendar() {
   show('view-calendar');
   const first = state.month;
-  $('month-title').textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  $('month-title').innerHTML = `${first.toLocaleDateString('en-US', { month: 'long' })} <span>${first.getFullYear()}</span>`;
   const start = new Date(first); start.setDate(1 - first.getDay());
   const today = ymd(new Date());
   let html = '';
@@ -318,45 +318,62 @@ function renderCalendar() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     if (i >= 35 && d.getMonth() !== first.getMonth()) break;
     const key = ymd(d);
-    const outs = outsOn(key);
+    const outs = outsOn(key).filter((o) => (memberByEmail(o.member_email) || {}).plays);
     const gigs = gigsOn(key);
     const mine = outs.some((o) => o.member_email === state.me.email);
-    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', mine && 'mine', outs.some((o) => (memberByEmail(o.member_email) || {}).plays) && 'out', gigs.some((g) => g.act !== 'mm') && 'gig', gigs.length && gigs.every((g) => g.act === 'mm') && 'gig-mm'].filter(Boolean).join(' ');
-    html += `<button class="${cls}" data-day="${key}">
+    const cls = ['day', d.getMonth() !== first.getMonth() && 'other', key === today && 'today', (d.getDay() === 5 || d.getDay() === 6) && 'we', key < today && 'past'].filter(Boolean).join(' ');
+    const initials = outs.map((o) => { const m = memberByEmail(o.member_email); return m ? m.initials : '?'; });
+    html += `<button class="${cls}" data-day="${key}" aria-label="${esc(longDate(key))}">
       <span class="num">${d.getDate()}</span>
-      ${gigs.map((g) => `<span class="gigtag${g.act === 'mm' ? ' mm' : ''}">${g.act === 'mm' ? 'MM · ' : ''}${esc(g.venue)}</span>`).join('')}
+      ${gigs.map((g) => `<span class="ev ${g.act === 'mm' ? 'mm' : 'gig'}">${esc(g.venue)}</span>`).join('')}
+      ${outs.length ? `<span class="ev out${mine ? ' me' : ''}">${esc(initials.join(' '))}</span>` : ''}
       ${holidaysOn(key).map((h) => `<span class="daytag">${esc(h)}</span>`).join('')}
       ${birthdaysOn(key).map((m) => `<span class="daytag">🎂 ${esc(m.name)}</span>`).join('')}
-      ${outs.length ? '<span class="outlabel">Out</span>' : ''}
-      <span class="outs">${outs.map((o) => {
-        const m = memberByEmail(o.member_email);
-        return `<span class="pill ${o.member_email === state.me.email ? 'me' : ''}">${esc(m ? m.initials : '?')}</span>`;
-      }).join('')}</span>
     </button>`;
   }
   $('cal-grid').innerHTML = html;
-  $('legend').innerHTML = state.members.filter((m) => m.plays).map((m) => `<span><b>${esc(m.initials)}</b> ${esc(m.name)}</span>`).join('');
+  $('legend').innerHTML = state.members.filter((m) => m.plays).map((m) => `<span><b class="av">${esc(m.initials)}</b>${esc(m.name)}</span>`).join('');
   renderOpenDates();
 }
 
+// Open weekends: one line per Fri/Sat weekend, grouped by month. Shows weekends where at least one night is open.
 function renderOpenDates() {
-  const out = [];
   const d = new Date(); d.setHours(0, 0, 0, 0);
   const end = new Date(d); end.setMonth(end.getMonth() + 6);
   const playerEmails = new Set(state.members.filter((m) => m.plays).map((m) => m.email));
-  for (; d <= end; d.setDate(d.getDate() + 1)) {
-    if (d.getDay() !== 5 && d.getDay() !== 6) continue;
-    const key = ymd(d);
-    const blocked = outsOn(key).some((o) => playerEmails.has(o.member_email));
-    if (!blocked && !gigsOn(key).length) out.push(key);
+  const isOpen = (key) => !outsOn(key).some((o) => playerEmails.has(o.member_email)) && !gigsOn(key).length;
+  // Start at this week's Friday (or last Friday if today is Saturday, so tonight still shows)
+  const fri = new Date(d); fri.setDate(fri.getDate() + ((5 - fri.getDay() + 7) % 7) - (d.getDay() === 6 ? 7 : 0));
+  const weeks = [];
+  for (; fri <= end; fri.setDate(fri.getDate() + 7)) {
+    const sat = new Date(fri); sat.setDate(sat.getDate() + 1);
+    const nights = [fri, sat].map((x) => ({ key: ymd(x), day: x.getDay(), past: x < d }));
+    nights.forEach((n) => { n.open = !n.past && isOpen(n.key); });
+    if (nights.some((n) => n.open)) weeks.push({ fri: new Date(fri), sat, nights });
   }
-  $('open-dates').innerHTML = out.length
-    ? out.map((k) => { const x = parseYmd(k); return `<button class="chip" data-jump="${k}">${DOW[x.getDay()]} ${MONTHS[x.getMonth()]} ${x.getDate()}</button>`; }).join('')
-    : '<span class="muted small">No fully open weekends in the next 6 months.</span>';
+  if (!weeks.length) { $('open-dates').innerHTML = '<span class="muted small">No open weekends in the next 6 months.</span>'; return; }
+  let html = '', lastMonth = '';
+  weeks.forEach((w) => {
+    const mo = `${w.fri.toLocaleDateString('en-US', { month: 'long' })} ${w.fri.getFullYear()}`;
+    if (mo !== lastMonth) { html += `<div class="wk-month">${mo}</div>`; lastMonth = mo; }
+    const range = w.fri.getMonth() === w.sat.getMonth()
+      ? `${MONTHS[w.fri.getMonth()]} ${w.fri.getDate()}–${w.sat.getDate()}`
+      : `${MONTHS[w.fri.getMonth()]} ${w.fri.getDate()} – ${MONTHS[w.sat.getMonth()]} ${w.sat.getDate()}`;
+    const both = w.nights.every((n) => n.open);
+    html += `<div class="wk-row">
+      <span class="wk-date">${range}</span>
+      <span class="wk-nights">${w.nights.map((n) => n.open
+        ? `<button class="night open" data-jump="${n.key}">${DOW[n.day]}</button>`
+        : `<button class="night taken" data-jump="${n.key}" ${n.past ? 'disabled' : ''}>${DOW[n.day]}</button>`).join('')}</span>
+      <span class="wk-tag ${both ? 'both' : ''}">${both ? 'Both open' : (w.nights[0].open ? 'Fri only' : 'Sat only')}</span>
+    </div>`;
+  });
+  $('open-dates').innerHTML = html;
 }
 
 $('prev-month').addEventListener('click', () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); renderCalendar(); });
 $('next-month').addEventListener('click', () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); renderCalendar(); });
+$('today-month').addEventListener('click', () => { const n = new Date(); state.month = new Date(n.getFullYear(), n.getMonth(), 1); renderCalendar(); });
 $('cal-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b) openDay(b.dataset.day); });
 $('open-dates').addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) openDay(b.dataset.jump); });
 
@@ -368,15 +385,16 @@ function openDay(day) {
   const gigs = gigsOn(day);
   const flags = [...holidaysOn(day), ...birthdaysOn(day).map((m) => `🎂 ${m.name}'s birthday`)];
   let html = flags.length ? `<div class="flags">${flags.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : '';
-  html += gigs.map((g) => `<div class="gigbox"><div class="label" style="margin:0 0 4px">Gig booked</div>
-      <a href="#/gig/${g.id}" data-close>${esc(g.venue)}${g.city ? ' · ' + esc(g.city) : ''}</a></div>`).join('');
-  const people = state.members.filter((m) => m.plays || m.email === state.me.email);
+  html += gigs.map((g) => `<a class="gigbox${g.act === 'mm' ? ' mm' : ''}" href="#/gig/${g.id}" data-close>
+      <span class="gb-k">${g.act === 'mm' ? 'Matt Mueller show' : 'Gig booked'}</span>
+      <span class="gb-v">${esc(g.venue)}${g.city ? ' · ' + esc(g.city) : ''}</span></a>`).join('');
+  const people = state.members.filter((m) => m.plays); // booking-only members (Amber) aren't listed
   html += people.map((m) => {
     const o = outs.find((x) => x.member_email === m.email);
     const canEdit = m.email === state.me.email || isAdmin;
     return `<div class="who">
       <div><div>${esc(m.name)}${m.email === state.me.email ? ' (you)' : ''}</div>
-        <div class="st ${o ? 'out' : 'in'}">${o ? "Can't play" : 'Available'}</div></div>
+        <div class="st ${o ? 'out' : 'in'}"><i></i>${o ? "Can't play" : 'Available'}</div></div>
       ${canEdit ? `<button class="toggle" data-toggle="${esc(m.email)}">${o ? 'Mark available' : "Mark can't play"}</button>` : ''}
     </div>`;
   }).join('');

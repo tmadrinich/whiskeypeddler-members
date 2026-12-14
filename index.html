@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000000">
-  <meta name="build" content="1797106471">
+  <meta name="build" content="1797226593">
   <title>Members | Whiskey Peddler</title>
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1797106471">
+  <link rel="stylesheet" href="styles.css?v=1797226593">
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -65,14 +65,24 @@
 
     <!-- Calendar -->
     <section id="view-calendar" hidden>
-      <div class="view-head">
-        <button class="icon-btn" id="prev-month" aria-label="Previous month">‹</button>
+      <div class="cal-head">
         <h2 class="display" id="month-title"></h2>
-        <button class="icon-btn" id="next-month" aria-label="Next month">›</button>
+        <div class="cal-nav">
+          <button class="today-btn" id="today-month">Today</button>
+          <button class="nav-btn" id="prev-month" aria-label="Previous month">‹</button>
+          <button class="nav-btn" id="next-month" aria-label="Next month">›</button>
+        </div>
       </div>
-      <p class="muted small hint">Tap a date to mark yourself out. <span style="color:#E8772E">Orange</span> = Whiskey Peddler gig, <span style="color:#6F86B8">blue</span> = Matt Mueller show, <span style="color:#F1D09D">cream</span> = someone is out.</p>
-      <div class="weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-      <div class="grid" id="cal-grid"></div>
+      <div class="cal-key">
+        <span><i class="sw gig"></i>WP gig</span>
+        <span><i class="sw mm"></i>Matt Mueller</span>
+        <span><i class="sw out"></i>Out</span>
+        <span class="muted">Tap a date to mark yourself out</span>
+      </div>
+      <div class="cal">
+        <div class="weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span class="we">Fri</span><span class="we">Sat</span></div>
+        <div class="grid" id="cal-grid"></div>
+      </div>
       <div class="legend" id="legend"></div>
 
       <div class="card section">
@@ -80,7 +90,7 @@
           <h3 class="display sm">Open weekends</h3>
           <span class="muted small">Next 6 months · nobody out, no gig</span>
         </div>
-        <div id="open-dates" class="chips"></div>
+        <div id="open-dates" class="wk-list"></div>
       </div>
     </section>
 
@@ -319,6 +329,6 @@
   <div class="toast" id="vote-toast" role="alert" hidden></div>
   <div class="toast undo-toast" id="contact-toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 
-  <script type="module" src="app.js?v=1797106471"></script>
+  <script type="module" src="app.js?v=1797226593"></script>
 </body>
 </html>
